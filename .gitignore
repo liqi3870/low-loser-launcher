@@ -1,0 +1,13 @@
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.minecraft/
+settings.json
+settings.json.bak
+cmd_args.txt
+*.heapdump
+*.log
+Thumbs.db
+desktop.ini

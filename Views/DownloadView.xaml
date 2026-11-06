@@ -1,0 +1,78 @@
+<UserControl x:Class="WpfJavaLauncher.Views.DownloadView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Themes/Resources.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <StackPanel Orientation="Vertical">
+        <!-- 标题 -->
+        <TextBlock Text="下载游戏" Style="{StaticResource PageTitle}"/>
+
+        <!-- 说明 -->
+        <TextBlock Text="下载原版客户端及依赖库，自动保存到 .minecraft/versions/。建议保持网络畅通，下载较慢请耐心等待。"
+                   Foreground="#64748B" Margin="0,0,0,15" TextWrapping="Wrap"/>
+
+        <!-- 1. 版本下拉框 -->
+        <TextBlock Text="选择版本" Style="{StaticResource FieldLabel}"/>
+        <ComboBox x:Name="VersionCombo" HorizontalAlignment="Stretch" Margin="0,0,0,15" FontSize="13"/>
+
+        <!-- 2. 获取在线版本列表按钮 -->
+        <Button x:Name="FetchVersionsBtn" Content="获取在线版本列表" HorizontalAlignment="Left"
+                Margin="0,0,0,20" Padding="15,6,15,6" FontSize="13"
+                Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1"
+                BorderThickness="1" Style="{StaticResource SecondaryButton}"/>
+
+        <!-- 下载源选择 -->
+        <TextBlock Text="下载源 (国内镜像连不上请切官方)" Style="{StaticResource FieldLabel}"/>
+        <ComboBox x:Name="SourceCombo" HorizontalAlignment="Stretch" Margin="0,0,0,15" FontSize="13">
+            <ComboBoxItem Content="BMCLAPI 镜像 (推荐)" Tag="bmclapi" IsSelected="True"/>
+            <ComboBoxItem Content="Mojang 官方源 (直连)" Tag="official"/>
+        </ComboBox>
+
+        <!-- 3. 线程数设置 -->
+        <TextBlock Text="Assets 下载线程数 (默认 15)" Style="{StaticResource FieldLabel}"/>
+        <TextBox x:Name="ThreadCountBox" Text="15" Margin="0,0,0,15" FontSize="13"/>
+
+        <!-- 3.5 自定义版本名 -->
+        <TextBlock Text="自定义版本名 (留空则使用原版名称)" Style="{StaticResource FieldLabel}"/>
+        <TextBox x:Name="CustomVersionNameBox" Text="" Margin="0,0,0,20" FontSize="13"/>
+
+        <!-- 4. 下载按钮 -->
+        <Button x:Name="DownloadBtn" Content="开始下载" Style="{StaticResource PrimaryButton}"
+                HorizontalAlignment="Stretch" Margin="0,0,0,15" Padding="10,12,10,12"
+                FontSize="16" Height="48" Background="#2563EB"/>
+
+        <!-- 5. 一键安装 Fabric -->
+        <Button x:Name="FabricBtn" Content="一键安装 Fabric 加载器" Style="{StaticResource PrimaryButton}"
+                HorizontalAlignment="Stretch" Margin="0,0,0,15" Padding="10,10,10,10"
+                FontSize="14" Height="40" Background="#64748B"/>
+
+        <!-- 5.5 一键安装 Quilt -->
+        <Button x:Name="QuiltBtn" Content="一键安装 Quilt 加载器" Style="{StaticResource PrimaryButton}"
+                HorizontalAlignment="Stretch" Margin="0,0,0,15" Padding="10,10,10,10"
+                FontSize="14" Height="40" Background="#10B981"/>
+
+        <!-- 6. 一键安装 NeoForge -->
+        <Button x:Name="NeoForgeBtn" Content="一键半自动安装 NeoForge" Style="{StaticResource PrimaryButton}"
+                HorizontalAlignment="Stretch" Margin="0,0,0,15" Padding="10,10,10,10"
+                FontSize="14" Height="40" Background="#8B5CF6"/>
+
+        <!-- 7. 导入整合包 -->
+        <Button x:Name="ImportModpackBtn" Content="导入整合包 (.mrpack ,.zip目前不支持)" Style="{StaticResource PrimaryButton}"
+                HorizontalAlignment="Stretch" Margin="0,0,0,15" Padding="10,10,10,10"
+                FontSize="14" Height="40" Background="#EC4899"/>
+
+        <!-- 8. 进度条 -->
+        <ProgressBar x:Name="DownloadProgress" HorizontalAlignment="Stretch" Height="10"
+                     Margin="0,0,0,10" Minimum="0" Maximum="100" Value="0"
+                     Foreground="#2563EB"/>
+
+        <!-- 9. 状态文本 -->
+        <TextBlock x:Name="DownloadStatus" Foreground="#64748B" TextWrapping="Wrap" FontSize="13"/>
+    </StackPanel>
+</UserControl>

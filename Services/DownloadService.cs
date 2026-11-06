@@ -1,0 +1,278 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace WpfJavaLauncher.Services
+{
+    /// <summary>
+    /// 下载引擎服务：BMCLAPI 镜像降级、SHA1 校验、多线程批量下载。
+    /// 从 MainWindow 拆出，方法体原样搬运，不改逻辑。
+    /// </summary>
+    public class DownloadService
+    {
+        private readonly HttpClient _downloadClient = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        private readonly Action<string> _log;
+        private readonly Action<int> _setProgress;
+        private readonly Action<string> _setStatus;
+
+        /// <summary>
+        /// 主机健康追踪器：连续失败 3 次的源进入 45 秒冷却，成功即洗白。
+        /// </summary>
+        private readonly DownloadHostHealthTracker _healthTracker = new();
+
+        /// <summary>
+        /// 并发下载线程数，由调用方在开始下载前设置。
+        /// </summary>
+        public int DownloadThreads { get; set; } = 15;
+
+        /// <summary>
+        /// 下载源：bmclapi（镜像优先，官方兜底）或 official（官方直连）。
+        /// </summary>
+        public string DownloadSource { get; set; } = "bmclapi";
+
+        // 官方地址前缀 -> BMCLAPI 镜像前缀
+        private static readonly (string Official, string Mirror)[] _mirrorRules = new[]
+        {
+            ("https://piston-meta.mojang.com", "https://bmclapi2.bangbang93.com"),
+            ("https://launchermeta.mojang.com", "https://bmclapi2.bangbang93.com"),
+            ("https://piston-data.mojang.com", "https://bmclapi2.bangbang93.com"),
+            ("https://launcher.mojang.com", "https://bmclapi2.bangbang93.com"),
+            ("https://resources.download.minecraft.net", "https://bmclapi2.bangbang93.com/assets"),
+            ("https://libraries.minecraft.net", "https://bmclapi2.bangbang93.com/maven"),
+            ("https://meta.fabricmc.net", "https://bmclapi2.bangbang93.com/fabric-meta"),
+            ("https://maven.fabricmc.net", "https://bmclapi2.bangbang93.com/maven"),
+            ("https://maven.minecraftforge.net", "https://bmclapi2.bangbang93.com/maven"),
+            ("https://files.minecraftforge.net/maven", "https://bmclapi2.bangbang93.com/maven"),
+            ("https://maven.neoforged.net/releases", "https://bmclapi2.bangbang93.com/maven"),
+            ("https://cdn.modrinth.com", "https://mod.mcimirror.top")
+        };
+
+        public DownloadService(
+            Action<string> log,
+            Action<int> setProgress,
+            Action<string> setStatus)
+        {
+            _log = log;
+            _setProgress = setProgress;
+            _setStatus = setStatus;
+        }
+
+        /// <summary>
+        /// 根据当前下载源，给出要尝试的地址列表（镜像在前，官方兜底）
+        /// </summary>
+        private List<string> GetCandidateUrls(string url)
+        {
+            var urls = new List<string>();
+            if (DownloadSource == "bmclapi")
+            {
+                foreach (var (official, mirror) in _mirrorRules)
+                {
+                    if (url.StartsWith(official))
+                    {
+                        urls.Add(mirror + url.Substring(official.Length));
+                        break;
+                    }
+                }
+            }
+            urls.Add(url); // 官方源兜底
+            return urls.Distinct().ToList();
+        }
+
+        /// <summary>
+        /// 计算文件的 SHA1（用于校验）
+        /// </summary>
+        private async Task<string> ComputeSha1Async(string filePath)
+        {
+            using var sha1 = System.Security.Cryptography.SHA1.Create();
+            using var stream = File.OpenRead(filePath);
+            var hash = await sha1.ComputeHashAsync(stream);
+            return Convert.ToHexString(hash).ToLowerInvariant();
+        }
+
+        /// <summary>
+        /// 检查本地文件是否可用（大小优先，SHA1 精确校验）
+        /// </summary>
+        private async Task<bool> IsFileValidAsync(string path, string? expectedSha1, long expectedSize)
+        {
+            if (!File.Exists(path)) return false;
+            var info = new FileInfo(path);
+            if (expectedSize > 0 && info.Length != expectedSize) return false; // 大小不符直接重建
+
+            if (!string.IsNullOrEmpty(expectedSha1))
+            {
+                var actualHash = await ComputeSha1Async(path);
+                return actualHash.Equals(expectedSha1, StringComparison.OrdinalIgnoreCase);
+            }
+            return true; // 没给 SHA1 且大小通过
+        }
+
+        /// <summary>
+        /// 下载单个文件（带镜像降级、智能重试、主机健康冷却、断点续传、SHA1 校验、临时文件保护）
+        /// 失败分类策略：
+        ///   NetworkError/Timeout → 重试当前源
+        ///   NotFound/ServerError/Unknown → 立即换源
+        /// 连续失败 3 次的源进入 45 秒冷却，冷却期间直接跳过
+        /// 断点续传：.part 文件保留断点，重发 Range 头从断点继续，支持 206 Partial Content
+        /// </summary>
+        public async Task<bool> DownloadFileWithRetryAsync(string url, string savePath, string? sha1 = null, long size = 0, int retries = 3)
+        {
+            if (await IsFileValidAsync(savePath, sha1, size)) return false;
+
+            Directory.CreateDirectory(Path.GetDirectoryName(savePath)!);
+            var candidateUrls = GetCandidateUrls(url);
+            Exception? lastEx = null;
+
+            // 断点续传的临时文件路径，固定下来，断网后不会丢
+            string tempPath = $"{savePath}.part";
+
+            foreach (var u in candidateUrls)
+            {
+                var uri = new Uri(u);
+                string host = uri.Host;
+
+                // 1. 检查主机是否在冷却中
+                if (!_healthTracker.IsHostAvailable(host))
+                {
+                    _log($"[跳过] {host} 正在冷却中...\r\n");
+                    continue;
+                }
+
+                for (int attempt = 1; attempt <= retries; attempt++)
+                {
+                    try
+                    {
+                        // 2. 检查临时文件是否存在，决定是否要断点续传
+                        long existingLength = 0;
+                        if (File.Exists(tempPath))
+                        {
+                            existingLength = new FileInfo(tempPath).Length;
+
+                            // 如果文件是 0 字节，说明之前下载一半断网了，直接删掉重下，别发 Range 请求了
+                            if (existingLength == 0)
+                            {
+                                try { File.Delete(tempPath); } catch { }
+                            }
+                        }
+
+                        var request = new HttpRequestMessage(HttpMethod.Get, u);
+                        if (existingLength > 0)
+                        {
+                            request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(existingLength, null);
+                            _log($"  [续传] {host} 从 {existingLength} 字节处继续下载...\r\n");
+                        }
+
+                        using var response = await _downloadClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+
+                        // 错误分类
+                        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                            throw new DownloadAttemptException(DownloadFailureReason.NotFound, "404 未找到");
+                        if ((int)response.StatusCode >= 500)
+                            throw new DownloadAttemptException(DownloadFailureReason.ServerError, $"服务器错误 {(int)response.StatusCode}");
+
+                        // 如果发起了续传，但服务器返回了 200 OK（不支持 Range），说明只能从头下
+                        if (existingLength > 0 && response.StatusCode == System.Net.HttpStatusCode.OK)
+                        {
+                            _log($"  [警告] {host} 不支持断点续传，将从头开始下载。\r\n");
+                            existingLength = 0;
+                            try { File.Delete(tempPath); } catch { }
+                        }
+                        else
+                        {
+                            response.EnsureSuccessStatusCode();
+                        }
+
+                        // 3. 写入文件（追加模式）
+                        var fileMode = existingLength > 0 ? FileMode.Append : FileMode.Create;
+                        await using (var contentStream = await response.Content.ReadAsStreamAsync())
+                        await using (var fileStream = new FileStream(tempPath, fileMode, FileAccess.Write, FileShare.None))
+                        {
+                            await contentStream.CopyToAsync(fileStream);
+                        }
+
+                        // 4. 校验并发布
+                        if (await IsFileValidAsync(tempPath, sha1, size))
+                        {
+                            // 校验通过，重命名为正式文件
+                            File.Move(tempPath, savePath, true);
+                            _healthTracker.ReportSuccess(host);
+                            return true;
+                        }
+                        else
+                        {
+                            try { File.Delete(tempPath); } catch { }
+                            throw new DownloadAttemptException(DownloadFailureReason.Unknown, "SHA1 校验失败或文件不完整");
+                        }
+                    }
+                    catch (DownloadAttemptException ex)
+                    {
+                        lastEx = ex;
+                        _log($"  [失败] {host} - {ex.Message}\r\n");
+                        if (!ex.ShouldRetryCurrentSource) break; 
+
+                        if (attempt < retries) await Task.Delay(500 * attempt);
+                    }
+                    catch (Exception ex)
+                    {
+                        lastEx = ex;
+                        _log($"  [重试 {attempt}/{retries}] {host} - 网络异常: {ex.Message}\r\n");
+                        if (attempt < retries) await Task.Delay(500 * attempt);
+                    }
+                }
+                
+                _healthTracker.ReportFailure(host);
+            }
+
+            throw new Exception($"下载失败：{Path.GetFileName(savePath)} - {lastEx?.Message}");
+        }
+
+        /// <summary>
+        /// 多线程批量下载
+        /// </summary>
+        public async Task DownloadAllAsync(List<(string Url, string Path, string Sha1, long Size)> tasks, string label = "下载文件")
+        {
+            // 去重：同一个路径只下最后一次
+            var unique = new Dictionary<string, (string Url, string Path, string Sha1, long Size)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var t in tasks) unique[t.Path] = t;
+            var finalTasks = unique.Values.ToList();
+
+            int total = finalTasks.Count;
+            int done = 0;
+            _setProgress(0);
+            _setStatus($"{label}（共 {total} 个文件）...");
+
+            var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = DownloadThreads };
+            var failed = new System.Collections.Concurrent.ConcurrentBag<string>();
+
+            await Parallel.ForEachAsync(finalTasks, parallelOptions, async (task, token) =>
+            {
+                int current = Interlocked.Increment(ref done);
+                if (current % 10 == 0 || current == total)
+                {
+                    _setProgress((int)((double)current / total * 100));
+                    _setStatus($"{label} {current}/{total}...");
+                }
+
+                try
+                {
+                    await DownloadFileWithRetryAsync(task.Url, task.Path, task.Sha1, task.Size);
+                }
+                catch (Exception ex)
+                {
+                    failed.Add($"{Path.GetFileName(task.Path)}: {ex.Message}");
+                }
+            });
+
+            _setProgress(100);
+            if (!failed.IsEmpty)
+            {
+                var msg = $"有 {failed.Count} 个文件下载失败：\r\n" + string.Join("\r\n", failed.Take(5));
+                if (failed.Count > 5) msg += $"\r\n……等共 {failed.Count} 个";
+                throw new Exception(msg);
+            }
+        }
+    }
+}

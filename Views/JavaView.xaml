@@ -1,0 +1,47 @@
+<UserControl x:Class="WpfJavaLauncher.Views.JavaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Themes/Resources.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <StackPanel Orientation="Vertical">
+        <!-- 标题 -->
+        <TextBlock Text="Java 设置" Style="{StaticResource PageTitle}"/>
+
+        <!-- 说明 -->
+        <TextBlock Text="系统自动扫描 JAVA_HOME 与 Path 环境变量找到的 Java 可执行文件，可在下方下拉框中查看与选择。"
+                   Foreground="#646464" Margin="0,0,0,10" TextWrapping="Wrap"/>
+
+        <!-- Java 下拉框 -->
+        <ComboBox x:Name="JavaCombo" HorizontalAlignment="Stretch" Margin="0,0,0,10"
+                  MinWidth="560" FontSize="13"/>
+
+        <!-- 操作行 -->
+        <WrapPanel Margin="0,0,0,10">
+            <Button x:Name="RefreshBtn" Content="重新扫描" Margin="0,0,10,0" Padding="12,5,12,5"
+                    FontSize="13" Background="#DDEAF9" Foreground="#1A4E8A"
+                    BorderBrush="#BBD4EE" BorderThickness="1" Style="{StaticResource SecondaryButton}"/>
+            <Button x:Name="ApplyBtn" Content="应用到启动页" Padding="12,5,12,5" Margin="0,0,10,0"
+                    FontSize="13" Background="#2E74C6" Style="{StaticResource PrimaryButton}"/>
+            <!-- 一键下载 JDK -->
+            <Button x:Name="DownloadJava25Btn" Content="一键下载 JDK 25" Padding="12,5,12,5" Margin="0,0,5,0"
+                    FontSize="13" Background="#7C3AED" Style="{StaticResource PrimaryButton}"/>
+            <Button x:Name="DownloadJavaBtn" Content="一键下载 JDK 21" Padding="12,5,12,5" Margin="0,0,5,0"
+                    FontSize="13" Background="#10B981" Style="{StaticResource PrimaryButton}"/>
+            <Button x:Name="DownloadJava8Btn" Content="一键下载 JDK 8" Padding="12,5,12,5"
+                    FontSize="13" Background="#F59E0B" Style="{StaticResource PrimaryButton}"/>
+        </WrapPanel>
+
+        <!-- 状态文本 -->
+        <TextBlock x:Name="StatusText" Foreground="#646464" TextWrapping="Wrap" FontSize="13"/>
+
+        <!-- JDK 版本显示文本 -->
+        <TextBlock x:Name="JavaVersionText" Foreground="#2563EB" FontSize="14"
+                   FontWeight="Bold" Margin="0,10,0,0"/>
+    </StackPanel>
+</UserControl>
