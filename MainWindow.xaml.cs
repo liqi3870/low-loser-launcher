@@ -15,6 +15,8 @@ namespace WpfJavaLauncher
         private readonly VersionView _versionView;
         private readonly JavaView _javaView;
         private readonly DownloadView _downloadView;
+        private readonly ToolView _toolView;
+        private readonly FortuneView _fortuneView;
         private readonly AboutView _aboutView;
 
         public MainWindow()
@@ -27,6 +29,8 @@ namespace WpfJavaLauncher
             _versionView = new VersionView(_ctx);
             _javaView = new JavaView(_ctx);
             _downloadView = new DownloadView(_ctx);
+            _toolView = new ToolView(_ctx);
+            _fortuneView = new FortuneView();
             _aboutView = new AboutView();
 
             // UI 回调路由：日志 → 启动页日志框；下载进度/状态 → 下载页控件
@@ -39,6 +43,8 @@ namespace WpfJavaLauncher
             NavVersion.Checked += Nav_Checked;
             NavJava.Checked += Nav_Checked;
             NavDownload.Checked += Nav_Checked;
+            NavTool.Checked += Nav_Checked;
+            NavFortune.Checked += Nav_Checked;
             NavAbout.Checked += Nav_Checked;
 
             // 默认显示启动页
@@ -94,6 +100,12 @@ namespace WpfJavaLauncher
                 case "Download":
                     ContentArea.Content = _downloadView;
                     break;
+                case "Tool":
+                    ContentArea.Content = _toolView;
+                    break;
+                case "Fortune":
+                    ContentArea.Content = _fortuneView;
+                    break;
                 case "About":
                     ContentArea.Content = _aboutView;
                     break;
@@ -104,6 +116,7 @@ namespace WpfJavaLauncher
         private void SwitchToVersion() => ContentArea.Content = _versionView;
         private void SwitchToJava() => ContentArea.Content = _javaView;
         private void SwitchToDownload() => ContentArea.Content = _downloadView;
+        private void SwitchToTool() => ContentArea.Content = _toolView;
         private void SwitchToAbout() => ContentArea.Content = _aboutView;
 
         #endregion

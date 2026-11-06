@@ -1,8 +1,10 @@
     <Window x:Class="WpfJavaLauncher.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="LLL 启动器" Height="1000" Width="1400"
+        Title="LLL 启动器" Height="800" Width="1200"
+        MinHeight="600" MinWidth="900"
         WindowStartupLocation="CenterScreen"
+        WindowState="Maximized"
         Background="#F0F4F8"
         FontFamily="Microsoft YaHei, Segoe UI, sans-serif">
 
@@ -33,6 +35,8 @@
                 <RadioButton x:Name="NavVersion" Content="版本管理" Tag="Version" GroupName="NavGroup"/>
                 <RadioButton x:Name="NavJava" Content="Java 设置" Tag="Java" GroupName="NavGroup"/>
                 <RadioButton x:Name="NavDownload" Content="下载页" Tag="Download" GroupName="NavGroup"/>
+                <RadioButton x:Name="NavTool" Content="实用工具" Tag="Tool" GroupName="NavGroup"/>
+                <RadioButton x:Name="NavFortune" Content="没用功能" Tag="Fortune" GroupName="NavGroup"/>
 
                 <!-- 关于按钮，拉开一点距离 -->
                 <RadioButton x:Name="NavAbout" Content="关于" Tag="About" GroupName="NavGroup" Margin="15,50,15,5"/>

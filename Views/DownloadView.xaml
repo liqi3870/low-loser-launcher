@@ -9,7 +9,8 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <StackPanel Orientation="Vertical">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="5">
+        <StackPanel Orientation="Vertical">
         <!-- 标题 -->
         <TextBlock Text="下载游戏" Style="{StaticResource PageTitle}"/>
 
@@ -74,5 +75,6 @@
 
         <!-- 9. 状态文本 -->
         <TextBlock x:Name="DownloadStatus" Foreground="#64748B" TextWrapping="Wrap" FontSize="13"/>
-    </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
 </UserControl>

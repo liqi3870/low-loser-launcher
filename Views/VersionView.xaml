@@ -9,7 +9,8 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <StackPanel Orientation="Vertical">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="5">
+        <StackPanel Orientation="Vertical">
         <TextBlock Text="版本管理" Style="{StaticResource PageTitle}"/>
 
         <TextBlock Text="在这里可以管理你下载的所有游戏版本。注意：删除版本会同时删除该版本独立隔离的存档与 Mod。"
@@ -51,5 +52,6 @@
             <Button x:Name="DeleteBtn" Content="🗑 删除版本" Padding="15,8"
                     Background="#FEF2F2" Foreground="#DC2626" BorderBrush="#FCA5A5" BorderThickness="1" Cursor="Hand"/>
         </WrapPanel>
-    </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
 </UserControl>

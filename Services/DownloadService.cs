@@ -118,7 +118,7 @@ namespace WpfJavaLauncher.Services
         /// 连续失败 3 次的源进入 45 秒冷却，冷却期间直接跳过
         /// 断点续传：.part 文件保留断点，重发 Range 头从断点继续，支持 206 Partial Content
         /// </summary>
-        public async Task<bool> DownloadFileWithRetryAsync(string url, string savePath, string? sha1 = null, long size = 0, int retries = 3)
+        public async Task<bool> DownloadFileWithRetryAsync(string url, string savePath, string? sha1 = null, long size = 0, int retries = 3, IProgress<int>? progress = null)
         {
             if (await IsFileValidAsync(savePath, sha1, size)) return false;
 
@@ -185,12 +185,24 @@ namespace WpfJavaLauncher.Services
                             response.EnsureSuccessStatusCode();
                         }
 
-                        // 3. 写入文件（追加模式）
+                        // 3. 写入文件（追加模式），带进度回调
                         var fileMode = existingLength > 0 ? FileMode.Append : FileMode.Create;
                         await using (var contentStream = await response.Content.ReadAsStreamAsync())
                         await using (var fileStream = new FileStream(tempPath, fileMode, FileAccess.Write, FileShare.None))
                         {
-                            await contentStream.CopyToAsync(fileStream);
+                            long totalSize = size > 0 ? size : (response.Content.Headers.ContentLength ?? 0);
+                            long totalRead = existingLength;
+                            var buffer = new byte[64 * 1024];
+                            int read;
+                            while ((read = await contentStream.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                            {
+                                await fileStream.WriteAsync(buffer, 0, read);
+                                totalRead += read;
+                                if (totalSize > 0 && progress != null)
+                                {
+                                    progress.Report((int)(totalRead * 100 / totalSize));
+                                }
+                            }
                         }
 
                         // 4. 校验并发布

@@ -30,6 +30,8 @@ namespace WpfJavaLauncher.Views
             CopyLogBtn.Click += CopyLogBtn_Click;
             OpenGameDirBtn.Click += OpenGameDirBtn_Click;
             OpenShaderDirBtn.Click += OpenShaderDirBtn_Click;
+            OpenScreenshotBtn.Click += OpenScreenshotBtn_Click;
+            OpenLogBtn.Click += OpenLogBtn_Click;
             SearchModsBtn.Click += SearchModsBtn_Click;
 
             // 跨页事件：Java 列表变化 / 版本列表变化 / Java 应用到启动页
@@ -131,6 +133,19 @@ namespace WpfJavaLauncher.Views
             MemoryBox.Text = config.MaxMemory;
             UsernameBox.Text = config.PlayerName;
             CustomJvmBox.Text = config.CustomJvmArgs;
+
+            // 【新增】应用语言选择
+            if (!string.IsNullOrEmpty(config.Language))
+            {
+                foreach (ComboBoxItem item in LanguageCombo.Items)
+                {
+                    if (item.Tag?.ToString() == config.Language)
+                    {
+                        LanguageCombo.SelectedItem = item;
+                        break;
+                    }
+                }
+            }
 
             // Java 如果存在且合法，就选它
             if (!string.IsNullOrEmpty(config.JavaPath))
@@ -253,6 +268,100 @@ namespace WpfJavaLauncher.Views
             }
 
             Process.Start("explorer.exe", shaderDir);
+        }
+
+        private void OpenScreenshotBtn_Click(object sender, RoutedEventArgs e)
+        {
+            string version = LaunchVersionCombo.SelectedItem?.ToString() ?? "";
+            if (string.IsNullOrEmpty(version) || version == "暂无已下载版本") return;
+
+            string minecraftDir = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
+            string gameDir = Path.Combine(minecraftDir, "versions", version, "game");
+            if (!Directory.Exists(gameDir)) gameDir = minecraftDir;
+
+            string screenshotDir = Path.Combine(gameDir, "screenshots");
+
+            // 如果玩家还没截过图，帮他们建一个
+            if (!Directory.Exists(screenshotDir))
+            {
+                Directory.CreateDirectory(screenshotDir);
+            }
+
+            Process.Start("explorer.exe", screenshotDir);
+        }
+
+        private void OpenLogBtn_Click(object sender, RoutedEventArgs e)
+        {
+            string version = LaunchVersionCombo.SelectedItem?.ToString() ?? "";
+            if (string.IsNullOrEmpty(version) || version == "暂无已下载版本") return;
+
+            string minecraftDir = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
+
+            // 日志文件可能在隔离目录，也可能在根目录
+            string gameDir = Path.Combine(minecraftDir, "versions", version, "game");
+            string logPath = Path.Combine(gameDir, "logs", "latest.log");
+
+            // 如果隔离目录里没有，去根目录找
+            if (!File.Exists(logPath))
+            {
+                logPath = Path.Combine(minecraftDir, "logs", "latest.log");
+            }
+
+            if (File.Exists(logPath))
+            {
+                // 用记事本打开日志，更纯净
+                Process.Start("notepad.exe", $"\"{logPath}\"");
+            }
+            else
+            {
+                MessageBox.Show("没有找到日志文件，可能还没启动过游戏。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+
+        /// <summary>
+        /// 修改游戏目录下的 options.txt，强制设置语言
+        /// </summary>
+        private void ApplyGameLanguage(string gameDir, string langCode)
+        {
+            string optionsPath = Path.Combine(gameDir, "options.txt");
+
+            try
+            {
+                if (File.Exists(optionsPath))
+                {
+                    // 读取所有行
+                    var lines = File.ReadAllLines(optionsPath).ToList();
+                    bool found = false;
+
+                    // 寻找 lang: 并替换
+                    for (int i = 0; i < lines.Count; i++)
+                    {
+                        if (lines[i].StartsWith("lang:"))
+                        {
+                            lines[i] = $"lang:{langCode}";
+                            found = true;
+                            break;
+                        }
+                    }
+
+                    // 如果文件里没写 lang，就加一行
+                    if (!found)
+                    {
+                        lines.Add($"lang:{langCode}");
+                    }
+
+                    File.WriteAllLines(optionsPath, lines);
+                }
+                else
+                {
+                    // 如果玩家是第一次启动，连 options.txt 都没有，直接生成一个
+                    File.WriteAllText(optionsPath, $"lang:{langCode}\n");
+                }
+            }
+            catch (Exception ex)
+            {
+                AppendLog($"[警告] 修改游戏语言失败：{ex.Message}\r\n");
+            }
         }
 
         #endregion
@@ -570,6 +679,19 @@ namespace WpfJavaLauncher.Views
                 AppendLog("解压 natives...\r\n");
                 _ctx.LaunchService.ExtractNatives(versionJsonPath, minecraftDir, version);
 
+                // ==========================================
+                // 【新增】应用游戏语言
+                // ==========================================
+                string gameDir = Path.Combine(minecraftDir, "versions", version, "game");
+                if (!Directory.Exists(gameDir)) gameDir = minecraftDir; // 兼容没隔离的版本
+
+                // 获取下拉框里选的 Tag（比如 zh_cn）
+                if (LanguageCombo.SelectedItem is ComboBoxItem langItem && langItem.Tag is string langCode)
+                {
+                    ApplyGameLanguage(gameDir, langCode);
+                    AppendLog($"[提示] 游戏语言已自动设置为: {langCode}\r\n");
+                }
+
                 AppendLog("检查并下载 Assets 资源...\r\n");
                 await DownloadAssets(versionJsonPath, minecraftDir);
 
@@ -617,8 +739,8 @@ namespace WpfJavaLauncher.Views
                     AppendLog($"\r\n[警告] 游戏异常退出！退出代码：{proc.ExitCode}\r\n");
 
                     // ===== 自动诊断模块 =====
-                    string gameDir = Path.Combine(minecraftDir, "versions", version, "game");
-                    string latestLogPath = Path.Combine(gameDir, "logs", "latest.log");
+                    string crashGameDir = Path.Combine(minecraftDir, "versions", version, "game");
+                    string latestLogPath = Path.Combine(crashGameDir, "logs", "latest.log");
 
                     // 如果隔离目录里没有日志，去根目录找（兼容某些不带隔离的老版本）
                     if (!File.Exists(latestLogPath))
@@ -925,13 +1047,20 @@ namespace WpfJavaLauncher.Views
         {
             try
             {
+                string langCode = "zh_cn";
+                if (LanguageCombo.SelectedItem is ComboBoxItem langItem && langItem.Tag is string tag)
+                {
+                    langCode = tag;
+                }
+
                 var config = new InstanceConfig
                 {
                     VersionName = version,
                     JavaPath = _ctx.SelectedJava,
                     MaxMemory = MemoryBox.Text.Trim(),
                     PlayerName = UsernameBox.Text.Trim(),
-                    CustomJvmArgs = CustomJvmBox.Text.Trim()
+                    CustomJvmArgs = CustomJvmBox.Text.Trim(),
+                    Language = langCode // 保存当前选中的语言
                 };
                 string path = GetInstanceConfigPath(version);
                 string json = JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true });
