@@ -61,6 +61,8 @@ namespace WpfJavaLauncher.Views
                     }
                 }
             }
+            // 同步到上下文，供资源中心下载时使用
+            _ctx.CurrentVersion = LaunchVersionCombo.SelectedItem?.ToString() ?? "";
         }
 
         /// <summary>日志写入（供 LauncherContext.LogCallback 路由到本页日志框）</summary>
@@ -127,6 +129,9 @@ namespace WpfJavaLauncher.Views
         {
             string version = LaunchVersionCombo.SelectedItem?.ToString() ?? "";
             if (string.IsNullOrEmpty(version) || version == "暂无已下载版本") return;
+
+            // 同步到上下文，供资源中心下载时定位游戏目录
+            _ctx.CurrentVersion = version;
 
             // 读取该版本自己的配置
             var config = LoadInstanceConfig(version);

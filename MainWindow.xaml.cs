@@ -17,6 +17,7 @@ namespace WpfJavaLauncher
         private readonly VersionView _versionView;
         private readonly JavaView _javaView;
         private readonly DownloadView _downloadView;
+        private readonly ResourceCenterView _resourceView;
         private readonly ToolView _toolView;
         private readonly FortuneView _fortuneView;
         private readonly StatsView _statsView;
@@ -33,6 +34,7 @@ namespace WpfJavaLauncher
             _versionView = new VersionView(_ctx);
             _javaView = new JavaView(_ctx);
             _downloadView = new DownloadView(_ctx);
+            _resourceView = new ResourceCenterView(_ctx);
             _toolView = new ToolView(_ctx);
             _fortuneView = new FortuneView();
             _statsView = new StatsView(_ctx);
@@ -49,6 +51,7 @@ namespace WpfJavaLauncher
             NavVersion.Checked += Nav_Checked;
             NavJava.Checked += Nav_Checked;
             NavDownload.Checked += Nav_Checked;
+            NavResource.Checked += Nav_Checked;
             NavTool.Checked += Nav_Checked;
             NavFortune.Checked += Nav_Checked;
             NavStats.Checked += Nav_Checked;
@@ -132,6 +135,9 @@ namespace WpfJavaLauncher
                 case "Download":
                     ContentArea.Content = _downloadView;
                     break;
+                case "Resource":
+                    ContentArea.Content = _resourceView;
+                    break;
                 case "Tool":
                     ContentArea.Content = _toolView;
                     break;
@@ -154,6 +160,7 @@ namespace WpfJavaLauncher
         private void SwitchToVersion() => ContentArea.Content = _versionView;
         private void SwitchToJava() => ContentArea.Content = _javaView;
         private void SwitchToDownload() => ContentArea.Content = _downloadView;
+        private void SwitchToResource() => ContentArea.Content = _resourceView;
         private void SwitchToTool() => ContentArea.Content = _toolView;
         private void SwitchToStats() => ContentArea.Content = _statsView;
         private void SwitchToSettings() => ContentArea.Content = _settingsView;

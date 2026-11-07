@@ -41,6 +41,7 @@
                 <RadioButton x:Name="NavVersion" Content="版本管理" Tag="Version" GroupName="NavGroup"/>
                 <RadioButton x:Name="NavJava" Content="Java 设置" Tag="Java" GroupName="NavGroup"/>
                 <RadioButton x:Name="NavDownload" Content="下载页" Tag="Download" GroupName="NavGroup"/>
+                <RadioButton x:Name="NavResource" Content="资源中心" Tag="Resource" GroupName="NavGroup"/>
                 <RadioButton x:Name="NavTool" Content="实用工具" Tag="Tool" GroupName="NavGroup"/>
                 <RadioButton x:Name="NavFortune" Content="没用功能" Tag="Fortune" GroupName="NavGroup"/>
                 <RadioButton x:Name="NavStats" Content="战绩签到" Tag="Stats" GroupName="NavGroup"/>

@@ -21,6 +21,26 @@ namespace WpfJavaLauncher
         public bool IsLaunching { get; set; }
         public bool IsDownloading { get; set; }
 
+        // 当前选中的游戏版本（启动页切换版本时更新，资源中心下载时读取）
+        public string CurrentVersion { get; set; } = string.Empty;
+
+        /// <summary>
+        /// 获取当前游戏版本的目录路径。
+        /// 优先返回 .minecraft/versions/{version}/game（mod 放置目录），
+        /// 不存在则回退到 .minecraft 根目录。
+        /// </summary>
+        public string GetGameDir()
+        {
+            string minecraftDir = System.IO.Path.Combine(
+                System.IO.Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
+            if (!string.IsNullOrEmpty(CurrentVersion) && CurrentVersion != "暂无已下载版本")
+            {
+                string gameDir = System.IO.Path.Combine(minecraftDir, "versions", CurrentVersion, "game");
+                if (System.IO.Directory.Exists(gameDir)) return gameDir;
+            }
+            return minecraftDir;
+        }
+
         // 用户战绩数据
         public StatsConfig UserStats { get; private set; } = new();
 

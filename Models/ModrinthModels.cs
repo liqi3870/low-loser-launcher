@@ -18,12 +18,15 @@ namespace WpfJavaLauncher
         public string filename { get; set; } = string.Empty;
         public string url { get; set; } = string.Empty;
         public long size { get; set; }
+        // 是否为主文件（Modrinth API 返回 primary: true）
+        public bool primary { get; set; }
     }
 
     // Modrinth 搜索结果
     public class ModrinthSearchResult
     {
         public List<ModrinthProject> hits { get; set; } = new();
+        public int total_hits { get; set; }
     }
 
     // 单个 Mod 项目
@@ -34,6 +37,14 @@ namespace WpfJavaLauncher
         public string description { get; set; } = "";
         public string icon_url { get; set; } = "";
         public string slug { get; set; } = "";
+        public string project_type { get; set; } = "";
+        public long downloads { get; set; }
+        public long page_views { get; set; }
+        public List<string> categories { get; set; } = new();
+        public List<string> versions { get; set; } = new();
+        public string client_side { get; set; } = "";
+        public string server_side { get; set; } = "";
+        public string license { get; set; } = "";
     }
 
     // Mod 版本下载链接响应
