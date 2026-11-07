@@ -27,6 +27,7 @@ namespace WpfJavaLauncher.Views
             RefreshBtn.Click += (s, e) => RefreshList();
             RenameBtn.Click += RenameBtn_Click;
             DeleteBtn.Click += DeleteBtn_Click;
+            ManageModsBtn.Click += ManageModsBtn_Click;
 
             // 如果启动页下载了新版本，这里自动刷新
             _ctx.VersionsChanged += () => Dispatcher.BeginInvoke(new Action(RefreshList));
@@ -169,6 +170,185 @@ namespace WpfJavaLauncher.Views
                 RefreshList();
             }
             catch (Exception ex) { MessageBox.Show($"删除失败，可能游戏正在运行：{ex.Message}"); }
+        }
+
+        private void ManageModsBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (VersionListBox.SelectedItem is not VersionItem selected)
+            {
+                MessageBox.Show("请先在列表中选中一个版本。", "提示");
+                return;
+            }
+
+            string minecraftDir = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
+            string gameDir = Path.Combine(minecraftDir, "versions", selected.VersionName, "game");
+            if (!Directory.Exists(gameDir)) gameDir = minecraftDir; // 兼容未隔离的版本
+
+            string modsDir = Path.Combine(gameDir, "mods");
+
+            if (!Directory.Exists(modsDir))
+            {
+                MessageBox.Show("当前版本没有 mods 文件夹，可能是纯净版。", "提示");
+                return;
+            }
+
+            // 创建 Mod 管理窗口
+            var dialog = new Window
+            {
+                Title = $"Mod 管理器 - {selected.VersionName}",
+                Width = 650, Height = 550,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = Window.GetWindow(this)
+            };
+
+            var grid = new Grid { Margin = new Thickness(15) };
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            // 顶部提示
+            var header = new TextBlock
+            {
+                Text = "勾选 = 启用，取消勾选 = 禁用（相当于修改后缀为 .disabled）",
+                Foreground = System.Windows.Media.Brushes.Gray,
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            Grid.SetRow(header, 0);
+            grid.Children.Add(header);
+
+            // 列表
+            var listBox = new ListBox { BorderThickness = new Thickness(0), Padding = new Thickness(5) };
+            Grid.SetRow(listBox, 1);
+            grid.Children.Add(listBox);
+
+            // 底部操作栏
+            var bottomPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+            var openFolderBtn = new Button { Content = "打开文件夹", Width = 100, Height = 30, Margin = new Thickness(0, 0, 10, 0) };
+            var saveBtn = new Button { Content = "保存并应用", Width = 100, Height = 30, IsDefault = true, Background = System.Windows.Media.Brushes.DodgerBlue, Foreground = System.Windows.Media.Brushes.White };
+
+            openFolderBtn.Click += (s, ev) => System.Diagnostics.Process.Start("explorer.exe", modsDir);
+            bottomPanel.Children.Add(openFolderBtn);
+            bottomPanel.Children.Add(saveBtn);
+            Grid.SetRow(bottomPanel, 2);
+            grid.Children.Add(bottomPanel);
+
+            dialog.Content = grid;
+
+            // 读取 Mod 列表
+            var modItems = new List<ModItem>();
+
+            foreach (var file in Directory.GetFiles(modsDir, "*.jar"))
+            {
+                modItems.Add(new ModItem
+                {
+                    FilePath = file,
+                    IsEnabled = true,
+                    DisplayName = GetModDisplayName(file)
+                });
+            }
+
+            foreach (var file in Directory.GetFiles(modsDir, "*.jar.disabled"))
+            {
+                modItems.Add(new ModItem
+                {
+                    FilePath = file,
+                    IsEnabled = false,
+                    DisplayName = GetModDisplayName(file)
+                });
+            }
+
+            // 排序：启用的排在前面，同状态按名字排
+            modItems = modItems.OrderByDescending(m => m.IsEnabled).ThenBy(m => m.DisplayName).ToList();
+
+            foreach (var item in modItems)
+            {
+                var checkBox = new CheckBox
+                {
+                    Content = item.DisplayName,
+                    IsChecked = item.IsEnabled,
+                    Tag = item,
+                    FontSize = 14,
+                    Margin = new Thickness(5, 8, 5, 8),
+                    Cursor = System.Windows.Input.Cursors.Hand
+                };
+
+                checkBox.Checked += (s, ev) => { checkBox.Foreground = System.Windows.Media.Brushes.Black; };
+                checkBox.Unchecked += (s, ev) => { checkBox.Foreground = System.Windows.Media.Brushes.Gray; };
+
+                if (!item.IsEnabled)
+                {
+                    checkBox.Foreground = System.Windows.Media.Brushes.Gray;
+                }
+
+                listBox.Items.Add(checkBox);
+            }
+
+            if (listBox.Items.Count == 0)
+            {
+                listBox.Items.Add(new TextBlock { Text = "当前没有任何 Mod", Foreground = System.Windows.Media.Brushes.Gray, Margin = new Thickness(10) });
+            }
+
+            // 保存应用
+            saveBtn.Click += (s, ev) =>
+            {
+                try
+                {
+                    foreach (CheckBox cb in listBox.Items.OfType<CheckBox>())
+                    {
+                        var item = (ModItem)cb.Tag;
+                        bool shouldBeEnabled = cb.IsChecked == true;
+
+                        if (shouldBeEnabled && !item.IsEnabled)
+                        {
+                            // 启用：去后缀
+                            string newPath = item.FilePath.Substring(0, item.FilePath.Length - ".disabled".Length);
+                            File.Move(item.FilePath, newPath);
+                        }
+                        else if (!shouldBeEnabled && item.IsEnabled)
+                        {
+                            // 禁用：加后缀
+                            File.Move(item.FilePath, item.FilePath + ".disabled");
+                        }
+                    }
+
+                    MessageBox.Show("Mod 状态已更新！", "成功");
+                    dialog.Close();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"应用失败，可能有文件被占用：\n{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            };
+
+            dialog.ShowDialog();
+        }
+
+        // Mod 条目数据
+        public class ModItem
+        {
+            public string FilePath { get; set; } = "";
+            public string DisplayName { get; set; } = "";
+            public bool IsEnabled { get; set; }
+        }
+
+        // 从 jar 文件名提取 Mod 名称（去掉版本号后缀）
+        private string GetModDisplayName(string filePath)
+        {
+            string fileName = Path.GetFileName(filePath);
+            if (fileName.EndsWith(".disabled"))
+                fileName = fileName.Substring(0, fileName.Length - ".disabled".Length);
+
+            if (fileName.EndsWith(".jar"))
+                fileName = fileName.Substring(0, fileName.Length - ".jar".Length);
+
+            // 切掉 "-1.20.1" 这类版本后缀
+            var match = System.Text.RegularExpressions.Regex.Match(fileName, @"^(.*?)(?=-?\d+\.\d+)");
+            if (match.Success && match.Groups[1].Value.Length > 2)
+            {
+                return match.Groups[1].Value.TrimEnd('-', '_');
+            }
+
+            return fileName;
         }
     }
 }

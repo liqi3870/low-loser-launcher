@@ -17,6 +17,7 @@ namespace WpfJavaLauncher
         // 搜索下载用
         public string filename { get; set; } = string.Empty;
         public string url { get; set; } = string.Empty;
+        public long size { get; set; }
     }
 
     // Modrinth 搜索结果

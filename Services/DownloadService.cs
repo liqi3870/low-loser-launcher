@@ -14,7 +14,7 @@ namespace WpfJavaLauncher.Services
     /// </summary>
     public class DownloadService
     {
-        private readonly HttpClient _downloadClient = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        private readonly HttpClient _downloadClient = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         private readonly Action<string> _log;
         private readonly Action<int> _setProgress;
         private readonly Action<string> _setStatus;

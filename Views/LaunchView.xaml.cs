@@ -549,7 +549,8 @@ namespace WpfJavaLauncher.Views
                         Directory.CreateDirectory(targetFolder);
                         string savePath = Path.Combine(targetFolder, targetFile.filename);
 
-                        AppendLog($"开始下载 {selectedMod.title}...\r\n");
+                        AppendLog($"开始下载 {selectedMod.title} (文件大小: {targetFile.size / 1024 / 1024} MB)...\r\n");
+                        AppendLog("[提示] 下载速度受网络环境限制，请耐心等待...\r\n");
                         // 国内镜像加速
                         string downloadUrl = targetFile.url.Contains("cdn.modrinth.com") ? targetFile.url.Replace("cdn.modrinth.com", "mod.mcimirror.top") : targetFile.url;
 
