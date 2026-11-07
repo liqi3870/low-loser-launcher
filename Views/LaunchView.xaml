@@ -22,13 +22,24 @@
         <TextBlock Text="Java 环境" Style="{StaticResource FieldLabel}"/>
         <ComboBox x:Name="LaunchCombo" HorizontalAlignment="Stretch" Margin="0,0,0,15" FontSize="13"/>
 
-        <!-- 玩家名字 -->
-        <TextBlock Text="玩家名字" Style="{StaticResource FieldLabel}"/>
-        <TextBox x:Name="UsernameBox" Text="Player" FontSize="13" Margin="0,0,0,20"/>
+        <!-- 玩家名字 + 最大内存 (同行) -->
+        <Grid Margin="0,0,0,20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="30"/>
+            </Grid.ColumnDefinitions>
 
-        <!-- 最大内存 -->
-        <TextBlock Text="最大内存 (GB)" Style="{StaticResource FieldLabel}"/>
-        <TextBox x:Name="MemoryBox" Text="4" FontSize="13" Margin="0,0,0,15"/>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="玩家名字" Style="{StaticResource FieldLabel}"/>
+                <TextBox x:Name="UsernameBox" Text="Player"/>
+            </StackPanel>
+
+            <StackPanel Grid.Column="1">
+                <TextBlock Text="最大内存 (GB)" Style="{StaticResource FieldLabel}"/>
+                <TextBox x:Name="MemoryBox" Text="4"/>
+            </StackPanel>
+        </Grid>
 
         <!-- 自定义 JVM 参数 -->
         <TextBlock Text="自定义 JVM 参数 (可选，用空格分隔)" Style="{StaticResource FieldLabel}"/>
@@ -47,12 +58,18 @@
 
         <!-- 启动按钮 -->
         <Button x:Name="StartBtn" Content="启动游戏" Style="{StaticResource PrimaryButton}"
-                HorizontalAlignment="Stretch" Margin="0,10,0,20" Padding="10,10,10,10"
+                HorizontalAlignment="Stretch" Margin="0,30,0,20" Padding="10,10,10,10"
                 FontSize="16" Height="48" Background="#2563EB"/>
 
-        <!-- 日志标题 -->
-        <TextBlock Text="运行日志" FontWeight="Bold" FontSize="15"
-                   Margin="0,10,0,8" Foreground="#1E293B"/>
+        <!-- 日志标题与操作 -->
+        <Grid Margin="0,10,0,8">
+            <TextBlock Text="运行日志" FontWeight="Bold" FontSize="15" Foreground="#1E293B" VerticalAlignment="Center"/>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="ClearLogBtn" Content="🗑 清空" Background="Transparent" Foreground="#64748B" BorderThickness="0" FontSize="12" Cursor="Hand" Margin="0,0,10,0"/>
+                <Button x:Name="CollapseLogBtn" Content="⬆ 折叠" Background="Transparent" Foreground="#64748B" BorderThickness="0" FontSize="12" Cursor="Hand"/>
+            </StackPanel>
+        </Grid>
 
         <!-- 日志框 -->
         <TextBox x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True"

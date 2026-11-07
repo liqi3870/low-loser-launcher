@@ -1,0 +1,87 @@
+<UserControl x:Class="WpfJavaLauncher.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Themes/Resources.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <StackPanel Orientation="Vertical">
+        <TextBlock Text="启动器设置" Style="{StaticResource PageTitle}"/>
+
+        <TextBlock Text="在这里可以将启动器的背景换成你喜欢的图片（支持 JPG / PNG）。留空则使用默认背景。"
+                   Foreground="#64748B" Margin="0,0,0,20" TextWrapping="Wrap"/>
+
+        <TextBlock Text="背景图片路径" Style="{StaticResource FieldLabel}"/>
+        <Grid Margin="0,0,0,20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <TextBox x:Name="BgPathBox" Grid.Column="0" IsReadOnly="True" Background="#F1F5F9"/>
+
+            <Button x:Name="BrowseBtn" Grid.Column="1" Content="浏览..." Margin="10,0,0,0" Padding="15,0"
+                    Background="#F8FAFC" Foreground="#475569" BorderBrush="#E2E8F0" BorderThickness="1" Cursor="Hand"/>
+
+            <Button x:Name="ClearBtn" Grid.Column="2" Content="恢复默认" Margin="10,0,0,0" Padding="15,0"
+                    Background="#FEF2F2" Foreground="#DC2626" BorderBrush="#FCA5A5" BorderThickness="1" Cursor="Hand"/>
+        </Grid>
+
+        <TextBlock x:Name="StatusText" Foreground="#10B981" FontWeight="Bold" Visibility="Collapsed" Text="✅ 设置已保存，背景已更新！"/>
+
+        <Separator Margin="0,20,0,20" Background="#E2E8F0"/>
+        <TextBlock Text="启动动画自定义" FontSize="18" FontWeight="Bold" Foreground="#1E293B" Margin="0,0,0,15"/>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- 左边 -->
+            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                <TextBlock Text="动画主标题" Style="{StaticResource FieldLabel}"/>
+                <TextBox x:Name="SplashTitleBox" Margin="0,0,0,15"/>
+
+                <TextBlock Text="动画副标题" Style="{StaticResource FieldLabel}"/>
+                <TextBox x:Name="SplashSubBox" Margin="0,0,0,15"/>
+
+                <TextBlock Text="启动动画停留时间" Style="{StaticResource FieldLabel}"/>
+                <Grid Margin="0,0,0,15">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- 滑动条：0 到 6，初始值 2.5，步长 0.5 -->
+                    <Slider x:Name="SplashDurationSlider" Grid.Column="0" Minimum="0" Maximum="6"
+                            TickFrequency="0.5" IsSnapToTickEnabled="True" Value="2.5"
+                            VerticalAlignment="Center" Margin="0,0,10,0"/>
+
+                    <!-- 实时显示秒数 -->
+                    <TextBlock x:Name="SplashDurationText" Grid.Column="1" Text="2.5 秒"
+                               FontWeight="Bold" Foreground="#2563EB" VerticalAlignment="Center" Width="40"/>
+                </Grid>
+            </StackPanel>
+
+            <!-- 右边 -->
+            <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                <TextBlock Text="进度条主题色" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="SplashColorCombo" Margin="0,0,0,15">
+                    <ComboBoxItem Content="经典蓝" Tag="#3B82F6" IsSelected="True"/>
+                    <ComboBoxItem Content="深邃紫" Tag="#8B5CF6"/>
+                    <ComboBoxItem Content="极光绿" Tag="#10B981"/>
+                    <ComboBoxItem Content="玫瑰红" Tag="#EC4899"/>
+                </ComboBox>
+
+                <Button x:Name="SaveSplashBtn" Content="💾 保存动画设置" Style="{StaticResource PrimaryButton}"
+                        HorizontalAlignment="Left" Padding="20,10" Margin="0,10,0,0"/>
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</UserControl>

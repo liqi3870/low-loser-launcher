@@ -1,0 +1,41 @@
+<Window x:Class="WpfJavaLauncher.SplashWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LLL 启动器"
+        Width="450" Height="300"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True">
+
+    <Window.Resources>
+        <!-- 呼吸动画 -->
+        <Storyboard x:Key="Breathing" RepeatBehavior="Forever" AutoReverse="True">
+            <DoubleAnimation Storyboard.TargetName="MainTitleText" Storyboard.TargetProperty="Opacity" From="0.4" To="1" Duration="0:0:1.5"/>
+        </Storyboard>
+    </Window.Resources>
+
+    <Window.Triggers>
+        <EventTrigger RoutedEvent="Window.Loaded">
+            <BeginStoryboard Storyboard="{StaticResource Breathing}"/>
+        </EventTrigger>
+    </Window.Triggers>
+
+    <!-- 圆角背景框 -->
+    <Border Background="#EEDBEAFE" CornerRadius="16" BorderBrush="#B3C5FA" BorderThickness="1">
+        <Border.Effect>
+            <DropShadowEffect Color="Black" BlurRadius="20" ShadowDepth="5" Opacity="0.3"/>
+        </Border.Effect>
+
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+            <!-- 动态 Logo -->
+            <TextBlock x:Name="MainTitleText" Text="LLL 启动器" FontSize="32" FontWeight="Bold" Foreground="#1E3A5F" HorizontalAlignment="Center"/>
+
+            <TextBlock x:Name="SubTitleText" Text="正在准备您的游戏环境..." FontSize="14" Foreground="#60A5FA" Margin="0,10,0,30" HorizontalAlignment="Center"/>
+
+            <!-- 无尽头进度条 -->
+            <ProgressBar x:Name="SplashProgress" IsIndeterminate="True" Width="250" Height="6" Background="#BBD4FA" Foreground="#3B82F6" BorderThickness="0"/>
+        </StackPanel>
+    </Border>
+</Window>

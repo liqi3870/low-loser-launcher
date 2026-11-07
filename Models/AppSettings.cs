@@ -7,5 +7,12 @@ namespace WpfJavaLauncher
         public string Username { get; set; } = "Player";
         public string Memory { get; set; } = "4";
         public string LastModDownloadPath { get; set; } = "";
+        public string BackgroundImagePath { get; set; } = "";
+
+        // 启动动画自定义
+        public string SplashText { get; set; } = "LLL 启动器";
+        public string SplashSubText { get; set; } = "正在准备您的游戏环境...";
+        public string SplashColor { get; set; } = "#3B82F6";
+        public double SplashDuration { get; set; } = 2.5;
     }
 }

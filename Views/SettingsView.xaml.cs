@@ -1,0 +1,105 @@
+using System;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
+
+namespace WpfJavaLauncher.Views
+{
+    public partial class SettingsView : UserControl
+    {
+        private readonly LauncherContext _ctx;
+
+        public SettingsView(LauncherContext ctx)
+        {
+            _ctx = ctx;
+            InitializeComponent();
+
+            BgPathBox.Text = _ctx.Settings.BackgroundImagePath;
+
+            BrowseBtn.Click += BrowseBtn_Click;
+            ClearBtn.Click += ClearBtn_Click;
+
+            // 初始化动画设置
+            SplashTitleBox.Text = _ctx.Settings.SplashText;
+            SplashSubBox.Text = _ctx.Settings.SplashSubText;
+            // 初始化动画时长滑动条
+            double duration = _ctx.Settings.SplashDuration;
+            if (duration < 0 || duration > 6) duration = 2.5; // 兜底限制在 0-6
+            SplashDurationSlider.Value = duration;
+            SplashDurationText.Text = $"{duration:0.0} 秒";
+
+            // 拖动时实时更新文字
+            SplashDurationSlider.ValueChanged += (s, e) =>
+            {
+                SplashDurationText.Text = $"{SplashDurationSlider.Value:0.0} 秒";
+            };
+
+            foreach (ComboBoxItem item in SplashColorCombo.Items)
+            {
+                if (item.Tag?.ToString() == _ctx.Settings.SplashColor)
+                {
+                    SplashColorCombo.SelectedItem = item;
+                    break;
+                }
+            }
+
+            SaveSplashBtn.Click += SaveSplashBtn_Click;
+        }
+
+        private void BrowseBtn_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new OpenFileDialog
+            {
+                Filter = "图片文件 (*.jpg;*.jpeg;*.png)|*.jpg;*.jpeg;*.png",
+                Title = "选择背景图片"
+            };
+
+            if (dialog.ShowDialog() == true)
+            {
+                BgPathBox.Text = dialog.FileName;
+                _ctx.Settings.BackgroundImagePath = dialog.FileName;
+                _ctx.SaveSettings();
+                _ctx.ApplyBackground();
+
+                ShowSuccess();
+            }
+        }
+
+        private void ClearBtn_Click(object sender, RoutedEventArgs e)
+        {
+            BgPathBox.Text = "";
+            _ctx.Settings.BackgroundImagePath = "";
+            _ctx.SaveSettings();
+            _ctx.ApplyBackground();
+
+            ShowSuccess();
+        }
+
+        private void ShowSuccess()
+        {
+            StatusText.Visibility = Visibility.Visible;
+            var timer = new System.Windows.Threading.DispatcherTimer();
+            timer.Interval = TimeSpan.FromSeconds(2);
+            timer.Tick += (s, e) => { StatusText.Visibility = Visibility.Collapsed; timer.Stop(); };
+            timer.Start();
+        }
+
+        private void SaveSplashBtn_Click(object sender, RoutedEventArgs e)
+        {
+            _ctx.Settings.SplashText = string.IsNullOrWhiteSpace(SplashTitleBox.Text) ? "LLL 启动器" : SplashTitleBox.Text.Trim();
+            _ctx.Settings.SplashSubText = string.IsNullOrWhiteSpace(SplashSubBox.Text) ? "正在准备..." : SplashSubBox.Text.Trim();
+
+            // 从滑动条读取数值，并限制在 0 - 6 秒
+            _ctx.Settings.SplashDuration = SplashDurationSlider.Value;
+
+            if (SplashColorCombo.SelectedItem is ComboBoxItem colorItem && colorItem.Tag is string color)
+            {
+                _ctx.Settings.SplashColor = color;
+            }
+
+            _ctx.SaveSettings();
+            MessageBox.Show("动画设置已保存！下次启动生效。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+}

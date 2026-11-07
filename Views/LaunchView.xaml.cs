@@ -33,6 +33,8 @@ namespace WpfJavaLauncher.Views
             OpenScreenshotBtn.Click += OpenScreenshotBtn_Click;
             OpenLogBtn.Click += OpenLogBtn_Click;
             SearchModsBtn.Click += SearchModsBtn_Click;
+            ClearLogBtn.Click += ClearLogBtn_Click;
+            CollapseLogBtn.Click += CollapseLogBtn_Click;
 
             // 跨页事件：Java 列表变化 / 版本列表变化 / Java 应用到启动页
             _ctx.JavaPathsChanged += RefreshLaunchCombo;
@@ -315,6 +317,32 @@ namespace WpfJavaLauncher.Views
             else
             {
                 MessageBox.Show("没有找到日志文件，可能还没启动过游戏。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+
+        private void ClearLogBtn_Click(object sender, RoutedEventArgs e)
+        {
+            LogBox.Clear();
+            AppendLog($"[{DateTime.Now:HH:mm:ss}] 日志已清空。\r\n");
+        }
+
+        private bool _isLogCollapsed = false;
+
+        private void CollapseLogBtn_Click(object sender, RoutedEventArgs e)
+        {
+            _isLogCollapsed = !_isLogCollapsed;
+
+            if (_isLogCollapsed)
+            {
+                LogBox.Height = 30;
+                LogBox.MinHeight = 0;
+                CollapseLogBtn.Content = "⬇ 展开";
+            }
+            else
+            {
+                LogBox.Height = double.NaN;
+                LogBox.MinHeight = 250;
+                CollapseLogBtn.Content = "⬆ 折叠";
             }
         }
 
@@ -611,6 +639,10 @@ namespace WpfJavaLauncher.Views
                 return;
             }
 
+            // 启动前，清空之前的满屏日志
+            Dispatcher.Invoke(() => LogBox.Clear());
+            AppendLog($"[{DateTime.Now:HH:mm:ss}] 准备启动新进程...\r\n");
+
             try
             {
                 SaveSettings(); // 保存全局最后选择
@@ -684,7 +716,7 @@ namespace WpfJavaLauncher.Views
                 // 【新增】应用游戏语言
                 // ==========================================
                 string gameDir = Path.Combine(minecraftDir, "versions", version, "game");
-                if (!Directory.Exists(gameDir)) gameDir = minecraftDir; // 兼容没隔离的版本
+                Directory.CreateDirectory(gameDir); // 确保目录存在，与 LaunchService 的 --gameDir 一致
 
                 // 获取下拉框里选的 Tag（比如 zh_cn）
                 if (LanguageCombo.SelectedItem is ComboBoxItem langItem && langItem.Tag is string langCode)
@@ -731,8 +763,22 @@ namespace WpfJavaLauncher.Views
                 proc.BeginOutputReadLine();
                 proc.BeginErrorReadLine();
 
+                // 记录启动次数和开始时间
+                _ctx.UserStats.LaunchCount++;
+                _ctx.UserStats.LastPlayTime = DateTime.Now;
+                _ctx.SaveStats();
+
                 // 只保留 WaitForExitAsync，等游戏退出后直接打印结果
                 await proc.WaitForExitAsync();
+
+                // 游戏退出后，计算游玩时长
+                if (_ctx.UserStats.LastPlayTime != DateTime.MinValue)
+                {
+                    var duration = DateTime.Now - _ctx.UserStats.LastPlayTime;
+                    _ctx.UserStats.TotalPlayTimeMin += (long)duration.TotalMinutes;
+                    _ctx.UserStats.LastPlayTime = DateTime.MinValue;
+                    _ctx.SaveStats();
+                }
 
                 // 此时进程已退出，await 回 UI 上下文
                 if (proc.ExitCode != 0)

@@ -1,6 +1,8 @@
+using System;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using WpfJavaLauncher.Views;
 
 namespace WpfJavaLauncher
@@ -17,6 +19,8 @@ namespace WpfJavaLauncher
         private readonly DownloadView _downloadView;
         private readonly ToolView _toolView;
         private readonly FortuneView _fortuneView;
+        private readonly StatsView _statsView;
+        private readonly SettingsView _settingsView;
         private readonly AboutView _aboutView;
 
         public MainWindow()
@@ -31,6 +35,8 @@ namespace WpfJavaLauncher
             _downloadView = new DownloadView(_ctx);
             _toolView = new ToolView(_ctx);
             _fortuneView = new FortuneView();
+            _statsView = new StatsView(_ctx);
+            _settingsView = new SettingsView(_ctx);
             _aboutView = new AboutView();
 
             // UI 回调路由：日志 → 启动页日志框；下载进度/状态 → 下载页控件
@@ -45,7 +51,13 @@ namespace WpfJavaLauncher
             NavDownload.Checked += Nav_Checked;
             NavTool.Checked += Nav_Checked;
             NavFortune.Checked += Nav_Checked;
+            NavStats.Checked += Nav_Checked;
+            NavSettings.Checked += Nav_Checked;
             NavAbout.Checked += Nav_Checked;
+
+            // 订阅背景变化 + 初始加载
+            _ctx.BackgroundChanged += UpdateBackground;
+            UpdateBackground();
 
             // 默认显示启动页
             SwitchToLaunch();
@@ -56,20 +68,40 @@ namespace WpfJavaLauncher
             // 关闭窗口时保存配置
             this.Closing += (s, e) => _launchView.SaveSettings();
 
-            // 窗口内容渲染完成后，应用亚克力效果
-            // 用 ContentRendered 而非 Loaded：确保窗口句柄已完全就绪，避免 API 调用失败
-            this.ContentRendered += (s, e) =>
+            // ==========================================
+            // 动画控制逻辑（读取配置）
+            // ==========================================
+            this.Visibility = Visibility.Hidden;
+
+            // 从 settings 读取用户配置（如果为空，用默认值兜底）
+            string splashTitle = string.IsNullOrEmpty(_ctx.Settings.SplashText) ? "LLL 启动器" : _ctx.Settings.SplashText;
+            string splashSub = string.IsNullOrEmpty(_ctx.Settings.SplashSubText) ? "正在准备您的游戏环境..." : _ctx.Settings.SplashSubText;
+            string splashColor = string.IsNullOrEmpty(_ctx.Settings.SplashColor) ? "#3B82F6" : _ctx.Settings.SplashColor;
+            double splashDuration = _ctx.Settings.SplashDuration;
+            if (splashDuration < 0) splashDuration = 2.5; // 兜底
+
+            // 如果用户选了 0 秒，干脆就不显示启动动画了
+            if (splashDuration > 0)
             {
-                try
+                var splash = new SplashWindow(splashTitle, splashSub, splashColor);
+                splash.Show();
+
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(splashDuration) };
+                timer.Tick += (s, e) =>
                 {
-                    // 0xCCFFFFFF 是偏白的半透明（约 80% 不透明度），背景桌面会透过来
-                    AcrylicHelper.EnableAcrylic(this, 0xCCFFFFFF);
-                }
-                catch
-                {
-                    // 亚克力失败不影响主功能，窗口照常显示
-                }
-            };
+                    timer.Stop();
+                    splash.Close();
+                    this.Visibility = Visibility.Visible;
+                    var fadeIn = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromSeconds(0.4));
+                    this.BeginAnimation(UIElement.OpacityProperty, fadeIn);
+                };
+                timer.Start();
+            }
+            else
+            {
+                // 用户选了 0 秒，直接显示主界面
+                this.Visibility = Visibility.Visible;
+            }
         }
 
         private async Task InitializeJavaAsync()
@@ -106,6 +138,12 @@ namespace WpfJavaLauncher
                 case "Fortune":
                     ContentArea.Content = _fortuneView;
                     break;
+                case "Stats":
+                    ContentArea.Content = _statsView;
+                    break;
+                case "Settings":
+                    ContentArea.Content = _settingsView;
+                    break;
                 case "About":
                     ContentArea.Content = _aboutView;
                     break;
@@ -117,7 +155,26 @@ namespace WpfJavaLauncher
         private void SwitchToJava() => ContentArea.Content = _javaView;
         private void SwitchToDownload() => ContentArea.Content = _downloadView;
         private void SwitchToTool() => ContentArea.Content = _toolView;
+        private void SwitchToStats() => ContentArea.Content = _statsView;
+        private void SwitchToSettings() => ContentArea.Content = _settingsView;
         private void SwitchToAbout() => ContentArea.Content = _aboutView;
+
+        private void UpdateBackground()
+        {
+            try
+            {
+                string path = _ctx.Settings.BackgroundImagePath;
+                if (!string.IsNullOrEmpty(path) && System.IO.File.Exists(path))
+                {
+                    BgBrush.ImageSource = new System.Windows.Media.Imaging.BitmapImage(new Uri(path, UriKind.Absolute));
+                }
+                else
+                {
+                    BgBrush.ImageSource = null;
+                }
+            }
+            catch { /* 图片损坏也不影响启动器 */ }
+        }
 
         #endregion
     }

@@ -21,6 +21,68 @@ namespace WpfJavaLauncher
         public bool IsLaunching { get; set; }
         public bool IsDownloading { get; set; }
 
+        // 用户战绩数据
+        public StatsConfig UserStats { get; private set; } = new();
+
+        // 全局设置
+        public AppSettings Settings { get; private set; } = new();
+
+        // 背景变化事件
+        public event Action? BackgroundChanged;
+        public void ApplyBackground() => BackgroundChanged?.Invoke();
+
+        private string GetSettingsPath() => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Environment.ProcessPath)!, "settings.json");
+
+        public void LoadSettings()
+        {
+            try
+            {
+                string path = GetSettingsPath();
+                if (System.IO.File.Exists(path))
+                {
+                    string json = System.IO.File.ReadAllText(path);
+                    Settings = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+                }
+            }
+            catch { }
+        }
+
+        public void SaveSettings()
+        {
+            try
+            {
+                string json = System.Text.Json.JsonSerializer.Serialize(Settings, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+                System.IO.File.WriteAllText(GetSettingsPath(), json);
+            }
+            catch { }
+        }
+
+        private string GetStatsPath() => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Environment.ProcessPath)!, "stats.json");
+
+        public void LoadStats()
+        {
+            try
+            {
+                string path = GetStatsPath();
+                if (System.IO.File.Exists(path))
+                {
+                    string json = System.IO.File.ReadAllText(path);
+                    UserStats = System.Text.Json.JsonSerializer.Deserialize<StatsConfig>(json) ?? new StatsConfig();
+                }
+            }
+            catch { }
+        }
+
+        public void SaveStats()
+        {
+            try
+            {
+                string json = System.Text.Json.JsonSerializer.Serialize(UserStats, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+                System.IO.File.WriteAllText(GetStatsPath(), json);
+            }
+            catch { }
+        }
+
         // UI 回调 — 由 MainWindow 在 UserControl 创建后设置。
         // Services 的内部回调委托通过这些属性动态转发，
         // 更新属性即更新所有 Service 的行为。
@@ -52,6 +114,8 @@ namespace WpfJavaLauncher
             LaunchService = new Services.LaunchService(msg => LogCallback(msg));
             JavaScanner = new Services.JavaScanner(msg => LogCallback(msg));
             CrashAnalyzer = new Services.CrashAnalyzer();
+            LoadSettings();
+            LoadStats();
         }
     }
 }

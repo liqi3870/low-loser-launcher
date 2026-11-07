@@ -19,9 +19,8 @@ namespace WpfJavaLauncher.Views
         private void DrawBtn_Click(object sender, RoutedEventArgs e)
         {
             var rand = new Random();
-            int index = rand.Next(0, 8); // 0 到 7 的随机数
+            int index = rand.Next(0, 8);
 
-            // 定义一个签文池：标题，内容，颜色
             var fortunes = new List<(string Title, string Desc, Brush Color)>
             {
                 ("🌟 大吉", "今日欧气爆棚！建议立刻去开宝箱，或者去下界挖远古残骸，必出极品！", Brushes.Gold),
@@ -34,7 +33,6 @@ namespace WpfJavaLauncher.Views
                 ("🍟 摸鱼签", "宜摸鱼，忌卷。今天适合在启动器里把 Mod 下载好，然后去玩别的游戏。", Brushes.MediumPurple)
             };
 
-            // 如果是周末，强制改成超吉
             if (DateTime.Now.DayOfWeek == DayOfWeek.Saturday || DateTime.Now.DayOfWeek == DayOfWeek.Sunday)
             {
                 if (rand.Next(0, 2) == 0)
@@ -60,21 +58,18 @@ namespace WpfJavaLauncher.Views
             RpScoreText.Foreground = Brushes.Gray;
             RpProgress.Value = 0;
 
-            // 模拟抽奖动画
             var rand = new Random();
             for (int i = 0; i < 15; i++)
             {
                 RpProgress.Value = rand.Next(0, 100);
                 RpDescText.Text = $"正在进行第 {i + 1} 次人品采样...";
-                await Task.Delay(80); // 每次延迟 80 毫秒
+                await Task.Delay(80);
             }
 
-            // 最终得分（用当前时间的毫秒数做种子，保证每次都不一样）
             int finalScore = new Random(DateTime.Now.Millisecond).Next(1, 101);
             RpProgress.Value = finalScore;
             RpScoreText.Text = finalScore.ToString();
 
-            // 根据分数给出评价
             if (finalScore <= 20)
             {
                 RpScoreText.Foreground = Brushes.DarkRed;

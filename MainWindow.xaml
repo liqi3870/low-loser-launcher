@@ -6,6 +6,7 @@
         WindowStartupLocation="CenterScreen"
         WindowState="Maximized"
         Background="#F0F4F8"
+        Visibility="Hidden"
         FontFamily="Microsoft YaHei, Segoe UI, sans-serif">
 
     <Window.Resources>
@@ -17,13 +18,18 @@
     </Window.Resources>
 
     <Grid>
+        <!-- 最底层壁纸 -->
+        <Grid.Background>
+            <ImageBrush x:Name="BgBrush" Stretch="UniformToFill"/>
+        </Grid.Background>
+
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="220"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
         <!-- ================= 左侧导航栏 ================= -->
-        <Border Grid.Column="0" Background="#1E293B">
+        <Border Grid.Column="0" Background="#E61E293B">
             <StackPanel Margin="0,40,0,0">
 
                 <!-- Logo/标题 -->
@@ -37,6 +43,8 @@
                 <RadioButton x:Name="NavDownload" Content="下载页" Tag="Download" GroupName="NavGroup"/>
                 <RadioButton x:Name="NavTool" Content="实用工具" Tag="Tool" GroupName="NavGroup"/>
                 <RadioButton x:Name="NavFortune" Content="没用功能" Tag="Fortune" GroupName="NavGroup"/>
+                <RadioButton x:Name="NavStats" Content="战绩签到" Tag="Stats" GroupName="NavGroup"/>
+                <RadioButton x:Name="NavSettings" Content="设置" Tag="Settings" GroupName="NavGroup"/>
 
                 <!-- 关于按钮，拉开一点距离 -->
                 <RadioButton x:Name="NavAbout" Content="关于" Tag="About" GroupName="NavGroup" Margin="15,50,15,5"/>

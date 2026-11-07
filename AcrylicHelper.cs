@@ -6,15 +6,19 @@ using System.Windows.Interop;
 namespace WpfJavaLauncher
 {
     /// <summary>
-    /// 亚克力模糊辅助类：调用 Windows 底层 SetWindowCompositionAttribute API 实现窗口亚克力效果。
+    /// 亚克力模糊辅助类：优先使用 Win11 原生 DWM API，失败则回退到旧版 SetWindowCompositionAttribute。
+    /// 不依赖 AllowsTransparency，不会导致窗口渲染失败。
     /// </summary>
     public static class AcrylicHelper
     {
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
         [DllImport("user32.dll")]
-        internal static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WindowCompositionAttributeData data);
+        private static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WindowCompositionAttributeData data);
 
         [StructLayout(LayoutKind.Sequential)]
-        internal struct WindowCompositionAttributeData
+        private struct WindowCompositionAttributeData
         {
             public int Attribute;
             public IntPtr Data;
@@ -22,7 +26,7 @@ namespace WpfJavaLauncher
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        internal struct AccentPolicy
+        private struct AccentPolicy
         {
             public int AccentState;
             public int AccentFlags;
@@ -30,40 +34,44 @@ namespace WpfJavaLauncher
             public int AnimationId;
         }
 
-        /// <summary>
-        /// 为窗口启用亚克力模糊效果。
-        /// </summary>
-        /// <param name="window">要启用亚克力的窗口</param>
-        /// <param name="tintColor">叠加色调（00BBGGRR 格式的 ARGB），如 0x99000000 为偏黑半透明</param>
-        public static void EnableAcrylic(Window window, uint tintColor = 0x99000000)
+        public static void EnableAcrylic(Window window, uint tintColor = 0xCCFFFFFF)
         {
             try
             {
                 var windowHelper = new WindowInteropHelper(window);
+                IntPtr hwnd = windowHelper.Handle;
 
-                var accent = new AccentPolicy
+                // Win11 原生 DWM 亚克力 (DWMSBT_TRANSIENTWINDOW = 3)
+                int dwmSbtTransientWindow = 3; // 亚克力
+                int result = DwmSetWindowAttribute(hwnd, 38, ref dwmSbtTransientWindow, sizeof(int));
+
+                if (result != 0)
                 {
-                    AccentState = 4, // ACCENT_ENABLE_ACRYLICBLURBEHIND（亚克力模糊）
-                    GradientColor = (int)tintColor // 00BBGGRR（ARGB）
-                };
+                    // DWM 调用失败（比如 Win10），回退到旧的 SetWindowCompositionAttribute API
+                    var accent = new AccentPolicy
+                    {
+                        AccentState = 4, // ACCENT_ENABLE_ACRYLICBLURBEHIND
+                        GradientColor = (int)tintColor
+                    };
 
-                var accentSize = Marshal.SizeOf(accent);
-                var accentPtr = Marshal.AllocHGlobal(accentSize);
-                Marshal.StructureToPtr(accent, accentPtr, false);
+                    var accentSize = Marshal.SizeOf(accent);
+                    var accentPtr = Marshal.AllocHGlobal(accentSize);
+                    Marshal.StructureToPtr(accent, accentPtr, false);
 
-                var data = new WindowCompositionAttributeData
-                {
-                    Attribute = 19, // WCA_ACCENT_POLICY
-                    SizeOfData = accentSize,
-                    Data = accentPtr
-                };
+                    var data = new WindowCompositionAttributeData
+                    {
+                        Attribute = 19,
+                        SizeOfData = accentSize,
+                        Data = accentPtr
+                    };
 
-                SetWindowCompositionAttribute(windowHelper.Handle, ref data);
-                Marshal.FreeHGlobal(accentPtr);
+                    SetWindowCompositionAttribute(hwnd, ref data);
+                    Marshal.FreeHGlobal(accentPtr);
+                }
             }
             catch
             {
-                // 亚克力 API 调用失败（系统不支持/权限不足等），静默忽略，不影响窗口正常显示
+                // 亚克力失败不影响主功能，窗口照常显示
             }
         }
     }
