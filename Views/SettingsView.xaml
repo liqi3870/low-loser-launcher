@@ -12,7 +12,7 @@
     <StackPanel Orientation="Vertical">
         <TextBlock Text="启动器设置" Style="{StaticResource PageTitle}"/>
 
-        <TextBlock Text="在这里可以将启动器的背景换成你喜欢的图片（支持 JPG / PNG）。留空则使用默认背景。"
+        <TextBlock Text="在这里可以将启动器的背景换成你喜欢的图片或视频（支持 JPG / PNG / GIF / MP4 / WMV）。留空则使用默认背景。建议 GIF 不超过 10MB，视频不超过 50MB，否则可能导致卡顿。视频推荐 H.264 编码，如黑屏请转码后再使用。"
                    Foreground="#64748B" Margin="0,0,0,20" TextWrapping="Wrap"/>
 
         <TextBlock Text="背景图片路径" Style="{StaticResource FieldLabel}"/>

@@ -171,16 +171,63 @@ namespace WpfJavaLauncher
             try
             {
                 string path = _ctx.Settings.BackgroundImagePath;
-                if (!string.IsNullOrEmpty(path) && System.IO.File.Exists(path))
+
+                // 1. 先把所有背景清空
+                BgImage.Source = null;
+                BgVideo.Stop();
+                BgVideo.Visibility = Visibility.Collapsed;
+                BgImage.Visibility = Visibility.Visible;
+
+                if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return;
+
+                string ext = System.IO.Path.GetExtension(path).ToLower();
+
+                // 2. 如果选的是视频
+                if (ext == ".mp4" || ext == ".wmv")
                 {
-                    BgBrush.ImageSource = new System.Windows.Media.Imaging.BitmapImage(new Uri(path, UriKind.Absolute));
+                    BgImage.Visibility = Visibility.Collapsed;
+                    BgVideo.Visibility = Visibility.Visible;
+
+                    BgVideo.Source = new Uri(path, UriKind.Absolute);
+                    BgVideo.Position = TimeSpan.Zero;
+                    BgVideo.Play();
                 }
                 else
                 {
-                    BgBrush.ImageSource = null;
+                    // 3. 图片或 GIF：用原生 BitmapImage 加载，兼容性 100%
+                    var bitmap = new System.Windows.Media.Imaging.BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.UriSource = new Uri(path, UriKind.Absolute);
+                    bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                    bitmap.EndInit();
+                    BgImage.Source = bitmap;
                 }
             }
-            catch { /* 图片损坏也不影响启动器 */ }
+            catch
+            {
+                // 图片损坏或视频解码失败，优雅降级
+                BgImage.Source = null;
+                BgVideo.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        // 视频播放结束后循环播放
+        private void BgVideo_MediaEnded(object sender, RoutedEventArgs e)
+        {
+            BgVideo.Position = TimeSpan.Zero;
+            BgVideo.Play();
+        }
+
+        /// <summary>暂停背景视频（启动游戏时调用，节省 CPU/显卡资源）</summary>
+        public void PauseBackgroundVideo()
+        {
+            if (BgVideo.Visibility == Visibility.Visible) BgVideo.Pause();
+        }
+
+        /// <summary>恢复背景视频播放</summary>
+        public void ResumeBackgroundVideo()
+        {
+            if (BgVideo.Visibility == Visibility.Visible) BgVideo.Play();
         }
 
         #endregion

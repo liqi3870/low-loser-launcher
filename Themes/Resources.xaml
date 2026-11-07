@@ -3,7 +3,7 @@
 
     <!-- 卡片容器样式 -->
     <Style TargetType="Border" x:Key="CardStyle">
-        <Setter Property="Background" Value="#B3FFFFFF"/>
+        <Setter Property="Background" Value="#CCFFFFFF"/>
         <Setter Property="CornerRadius" Value="12"/>
         <Setter Property="Padding" Value="40,30"/>
         <Setter Property="Margin" Value="20"/>

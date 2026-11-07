@@ -51,8 +51,8 @@ namespace WpfJavaLauncher.Views
         {
             var dialog = new OpenFileDialog
             {
-                Filter = "图片文件 (*.jpg;*.jpeg;*.png)|*.jpg;*.jpeg;*.png",
-                Title = "选择背景图片"
+                Filter = "背景文件 (*.jpg;*.jpeg;*.png;*.gif;*.mp4;*.wmv)|*.jpg;*.jpeg;*.png;*.gif;*.mp4;*.wmv|所有文件 (*.*)|*.*",
+                Title = "选择背景图片或视频"
             };
 
             if (dialog.ShowDialog() == true)

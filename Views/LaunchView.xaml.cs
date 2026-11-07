@@ -623,6 +623,10 @@ namespace WpfJavaLauncher.Views
             try
             {
                 if (startBtn != null) startBtn.IsEnabled = false;
+
+                // 暂停背景视频，把 CPU/显卡性能留给游戏
+                if (Window.GetWindow(this) is MainWindow mw) mw.PauseBackgroundVideo();
+
                 await LaunchGame();
             }
             catch (Exception ex)
