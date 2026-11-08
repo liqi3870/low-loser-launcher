@@ -3,7 +3,7 @@
 
     <!-- 卡片容器样式 -->
     <Style TargetType="Border" x:Key="CardStyle">
-        <Setter Property="Background" Value="#CCFFFFFF"/>
+        <Setter Property="Background" Value="#D9FFFFFF"/>
         <Setter Property="CornerRadius" Value="12"/>
         <Setter Property="Padding" Value="40,30"/>
         <Setter Property="Margin" Value="20"/>
@@ -36,10 +36,10 @@
                             <Setter TargetName="bd" Property="Background" Value="#334155"/>
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="bd" Property="Background" Value="#2563EB"/>
+                            <Setter TargetName="bd" Property="Background" Value="#334155"/>
                             <Setter Property="Foreground" Value="White"/>
                             <Setter Property="FontWeight" Value="Bold"/>
-                            <Setter TargetName="indicator" Property="Background" Value="#60A5FA"/>
+                            <Setter TargetName="indicator" Property="Background" Value="#3B82F6"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -73,6 +73,10 @@
                     <Border x:Name="border" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="6">
+                        <!-- 内凹感：细微阴影营造嵌入面板的立体感 -->
+                        <Border.Effect>
+                            <DropShadowEffect Color="#94A3B8" BlurRadius="4" ShadowDepth="1" Direction="315" Opacity="0.15"/>
+                        </Border.Effect>
                         <ScrollViewer x:Name="PART_ContentHost" Margin="2,0,0,0" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -103,7 +107,14 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="10">
+                    <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="10" RenderTransformOrigin="0.5,0.5">
+                        <Border.RenderTransform>
+                            <ScaleTransform ScaleX="1" ScaleY="1"/>
+                        </Border.RenderTransform>
+                        <!-- 按钮悬浮外凸感 -->
+                        <Border.Effect>
+                            <DropShadowEffect Color="#2563EB" BlurRadius="12" ShadowDepth="4" Direction="270" Opacity="0.3"/>
+                        </Border.Effect>
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -112,9 +123,26 @@
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="bd" Property="Opacity" Value="0.85"/>
+                            <!-- 悬停时阴影变大，模拟按钮升起 -->
+                            <Setter TargetName="bd" Property="Effect">
+                                <Setter.Value>
+                                    <DropShadowEffect Color="#2563EB" BlurRadius="20" ShadowDepth="6" Direction="270" Opacity="0.4"/>
+                                </Setter.Value>
+                            </Setter>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="bd" Property="Opacity" Value="0.7"/>
+                            <Setter TargetName="bd" Property="Opacity" Value="0.8"/>
+                            <Setter TargetName="bd" Property="RenderTransform">
+                                <Setter.Value>
+                                    <ScaleTransform ScaleX="0.96" ScaleY="0.96"/>
+                                </Setter.Value>
+                            </Setter>
+                            <!-- 按下时阴影缩小，模拟按钮被按进去 -->
+                            <Setter TargetName="bd" Property="Effect">
+                                <Setter.Value>
+                                    <DropShadowEffect Color="#2563EB" BlurRadius="5" ShadowDepth="1" Direction="270" Opacity="0.2"/>
+                                </Setter.Value>
+                            </Setter>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -133,12 +161,23 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="10"
-                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                            RenderTransformOrigin="0.5,0.5">
+                        <Border.RenderTransform>
+                            <ScaleTransform ScaleX="1" ScaleY="1"/>
+                        </Border.RenderTransform>
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="bd" Property="Opacity" Value="0.6"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="bd" Property="RenderTransform">
+                                <Setter.Value>
+                                    <ScaleTransform ScaleX="0.96" ScaleY="0.96"/>
+                                </Setter.Value>
+                            </Setter>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -154,6 +193,12 @@
         <Setter Property="FontWeight" Value="Bold"/>
         <Setter Property="Foreground" Value="#1E293B"/>
         <Setter Property="Margin" Value="0,0,0,20"/>
+        <!-- 文字轻微投影，增加层次感 -->
+        <Setter Property="Effect">
+            <Setter.Value>
+                <DropShadowEffect Color="#000000" BlurRadius="1" ShadowDepth="1" Opacity="0.1"/>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- 字段标签样式 -->

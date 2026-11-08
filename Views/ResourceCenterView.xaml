@@ -1,13 +1,11 @@
 <UserControl x:Class="WpfJavaLauncher.Views.ResourceCenterView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:WpfJavaLauncher.Views">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/Themes/Resources.xaml"/>
             </ResourceDictionary.MergedDictionaries>
-            <local:UrlToImageSourceConverter x:Key="UrlToImage"/>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -27,7 +25,25 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <TextBox x:Name="SearchBox" Grid.Column="0" Margin="0,0,10,0"
-                         Height="38" FontSize="14" VerticalContentAlignment="Center"/>
+                         Height="38" FontSize="14" VerticalContentAlignment="Center"
+                         Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" Padding="10,0">
+                    <TextBox.Resources>
+                        <VisualBrush x:Key="HintText" AlignmentX="Left" AlignmentY="Center" Stretch="None">
+                            <VisualBrush.Visual>
+                                <TextBlock Text="搜索 Mod、光影或资源包..." Foreground="#94A3B8" Margin="10,0,0,0" FontSize="14"/>
+                            </VisualBrush.Visual>
+                        </VisualBrush>
+                    </TextBox.Resources>
+                    <TextBox.Style>
+                        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                            <Style.Triggers>
+                                <Trigger Property="Text" Value="">
+                                    <Setter Property="Background" Value="{StaticResource HintText}"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBox.Style>
+                </TextBox>
                 <Button x:Name="SearchBtn" Grid.Column="1" Content="搜索"
                         Style="{StaticResource PrimaryButton}"
                         Background="#2563EB" Padding="20,0" Height="38" Cursor="Hand"/>
@@ -64,11 +80,10 @@
                     </ComboBox>
                 </StackPanel>
 
-                <!-- 游戏版本 -->
+                <!-- 游戏版本（下拉框，自动读取本地版本） -->
                 <StackPanel Grid.Column="2" Margin="0,0,10,0">
                     <TextBlock Text="游戏版本" Style="{StaticResource FieldLabel}"/>
-                    <TextBox x:Name="VersionBox" Text="1.21.1"
-                             Height="38" FontSize="14" VerticalContentAlignment="Center"/>
+                    <ComboBox x:Name="VersionCombo" Height="38" IsEditable="True"/>
                 </StackPanel>
 
                 <!-- 排序 -->
@@ -101,6 +116,33 @@
                         <!-- 限制卡片宽度 400，大屏幕上两三个并排 -->
                         <Border Width="400" Background="#E6FFFFFF" CornerRadius="8" Padding="15" Margin="10"
                                 BorderBrush="#E2E8F0" BorderThickness="1">
+                            <!-- 卡片悬浮呼吸感：上浮 + 阴影加深 -->
+                            <Border.RenderTransform>
+                                <TranslateTransform Y="0"/>
+                            </Border.RenderTransform>
+                            <Border.Effect>
+                                <DropShadowEffect Color="#0F172A" BlurRadius="15" ShadowDepth="2" Opacity="0.05"/>
+                            </Border.Effect>
+                            <Border.Triggers>
+                                <EventTrigger RoutedEvent="MouseEnter">
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="-3" Duration="0:0:0.15"/>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.Opacity)" To="0.15" Duration="0:0:0.15"/>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.BlurRadius)" To="25" Duration="0:0:0.15"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </EventTrigger>
+                                <EventTrigger RoutedEvent="MouseLeave">
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="0" Duration="0:0:0.15"/>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.Opacity)" To="0.05" Duration="0:0:0.15"/>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.BlurRadius)" To="15" Duration="0:0:0.15"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </EventTrigger>
+                            </Border.Triggers>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
@@ -108,10 +150,12 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
 
-                                <!-- 图标 -->
-                                <Image Source="{Binding icon_url, Converter={StaticResource UrlToImage}}"
-                                       Width="48" Height="48" Grid.Column="0" Margin="0,0,15,0"
-                                       Stretch="UniformToFill"/>
+                                <!-- 图标（后台异步加载，先用灰色占位） -->
+                                <Image x:Name="ModIcon" Width="48" Height="48" Grid.Column="0" Margin="0,0,15,0" Stretch="UniformToFill">
+                                    <Image.Resources>
+                                        <SolidColorBrush x:Key="Placeholder" Color="#E2E8F0"/>
+                                    </Image.Resources>
+                                </Image>
 
                                 <!-- 文字信息 -->
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">

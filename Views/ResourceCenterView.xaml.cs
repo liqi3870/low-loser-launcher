@@ -1,48 +1,20 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace WpfJavaLauncher.Views
 {
-    /// <summary>
-    /// URL 字符串 → ImageSource 转换器，用于绑定图标 URL。
-    /// </summary>
-    public class UrlToImageSourceConverter : IValueConverter
-    {
-        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        {
-            if (value is string url && !string.IsNullOrEmpty(url))
-            {
-                try
-                {
-                    var bitmap = new BitmapImage();
-                    bitmap.BeginInit();
-                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                    bitmap.UriSource = new Uri(url, UriKind.Absolute);
-                    bitmap.EndInit();
-                    return bitmap;
-                }
-                catch { }
-            }
-            // 加载失败返回透明占位图
-            return new BitmapImage(new Uri("pack://application:,,,/app.ico"));
-        }
-
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-            => throw new NotImplementedException();
-    }
-
     /// <summary>
     /// 资源中心：在 Modrinth 上搜索模组 / 光影 / 资源包，一键下载到本地。
     /// </summary>
@@ -51,6 +23,7 @@ namespace WpfJavaLauncher.Views
         private readonly LauncherContext _ctx;
         private string _currentType = "mod";
         private string _currentLoader = "fabric";
+        private string _currentVersion = "";
         private bool _isDownloading;
         private int _currentPage = 0;
         private const int PAGE_SIZE = 20;
@@ -62,9 +35,13 @@ namespace WpfJavaLauncher.Views
             _ctx = ctx;
             InitializeComponent();
 
+            // 初始化游戏版本下拉框
+            LoadLocalVersions();
+
             // 绑定过滤栏事件
             TypeCombo.SelectionChanged += TypeCombo_SelectionChanged;
             LoaderCombo.SelectionChanged += LoaderCombo_SelectionChanged;
+            VersionCombo.SelectionChanged += (s, e) => UpdateCurrentVersion();
             SearchBtn.Click += SearchBtn_Click;
             PrevPageBtn.Click += PrevPageBtn_Click;
             NextPageBtn.Click += NextPageBtn_Click;
@@ -89,6 +66,96 @@ namespace WpfJavaLauncher.Views
             };
         }
 
+        /// <summary>
+        /// 读取本地 .minecraft/versions 文件夹，填充版本下拉框。
+        /// 优先展示已下载版本（倒序），无版本时兜底默认值。
+        /// 会尝试多个路径查找 .minecraft（开发运行时 ProcessPath 在 bin 目录）。
+        /// </summary>
+        private void LoadLocalVersions()
+        {
+            VersionCombo.Items.Clear();
+
+            // 尝试多个路径查找 .minecraft/versions
+            var candidateDirs = new List<string>();
+
+            // 1. 进程所在目录（发布版正常路径）
+            string processDir = Path.GetDirectoryName(Environment.ProcessPath)!;
+            candidateDirs.Add(Path.Combine(processDir, ".minecraft", "versions"));
+
+            // 2. 当前工作目录
+            string currentDir = Directory.GetCurrentDirectory();
+            candidateDirs.Add(Path.Combine(currentDir, ".minecraft", "versions"));
+
+            // 3. 向上找最多 3 层（开发运行时 bin\Debug\... → 项目根目录）
+            var parentDir = new DirectoryInfo(processDir);
+            for (int i = 0; i < 3 && parentDir != null; i++)
+            {
+                parentDir = parentDir.Parent;
+                if (parentDir != null)
+                    candidateDirs.Add(Path.Combine(parentDir.FullName, ".minecraft", "versions"));
+            }
+
+            // 逐个尝试，找到第一个存在的就停止
+            string? foundVersionsDir = null;
+            foreach (var candidate in candidateDirs)
+            {
+                if (Directory.Exists(candidate))
+                {
+                    foundVersionsDir = candidate;
+                    break;
+                }
+            }
+
+            if (foundVersionsDir != null)
+            {
+                // 获取所有文件夹名，倒序排列（高版本在前）
+                var dirs = Directory.GetDirectories(foundVersionsDir)
+                    .Select(Path.GetFileName)
+                    .OrderByDescending(x => x)
+                    .ToList();
+
+                // 过滤掉非标准文件夹（至少要包含数字）
+                foreach (var dir in dirs)
+                {
+                    if (!string.IsNullOrEmpty(dir) && dir.Any(char.IsDigit))
+                    {
+                        VersionCombo.Items.Add(dir);
+                    }
+                }
+            }
+
+            // 有版本就选第一个，没有就兜底默认值
+            if (VersionCombo.Items.Count > 0)
+            {
+                VersionCombo.SelectedIndex = 0;
+            }
+            else
+            {
+                VersionCombo.Items.Add("1.21.1");
+                VersionCombo.SelectedIndex = 0;
+            }
+
+            // 同步到当前版本变量
+            UpdateCurrentVersion();
+        }
+
+        /// <summary>
+        /// 从下拉框读取选中版本，提取 MC 版本号（如 fabric-1.21.1 → 1.21.1）
+        /// 支持从列表选择或手动输入。
+        /// </summary>
+        private void UpdateCurrentVersion()
+        {
+            string selectedVersion = VersionCombo.Text?.Trim() ?? "";
+
+            if (selectedVersion.Contains("fabric-") || selectedVersion.Contains("quilt-") || selectedVersion.Contains("neoforge-"))
+            {
+                var match = System.Text.RegularExpressions.Regex.Match(selectedVersion, @"(\d+\.\d+(\.\d+)?)");
+                if (match.Success) selectedVersion = match.Value;
+            }
+
+            _currentVersion = selectedVersion;
+        }
+
         #region 过滤条件更新
 
         private void TypeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -110,6 +177,7 @@ namespace WpfJavaLauncher.Views
         private async void SearchBtn_Click(object sender, RoutedEventArgs e)
         {
             _lastQuery = SearchBox.Text.Trim();
+            UpdateCurrentVersion(); // 从下拉框读取当前版本
             _currentPage = 0;
             await LoadDataAsync();
         }
@@ -134,49 +202,31 @@ namespace WpfJavaLauncher.Views
 
         /// <summary>
         /// 核心数据加载方法：构建带 offset 的请求，绑定数据，更新分页 UI。
+        /// 多层 try-catch 保护，就算翻到空页或网络断了也不会闪退。
         /// </summary>
         private async Task LoadDataAsync()
         {
-            int offset = _currentPage * PAGE_SIZE;
-
-            // 构建 facets 查询条件
-            // 格式：[["条件1"], ["条件2"]]
-            var facetsList = new List<string>();
-
-            // 1. 类型过滤
-            facetsList.Add($"[\"project_type:{_currentType}\"]");
-
-            // 2. 版本过滤
-            string mcVersion = VersionBox.Text.Trim();
-            if (!string.IsNullOrEmpty(mcVersion))
-            {
-                facetsList.Add($"[\"versions:{mcVersion}\"]");
-            }
-
-            // 3. 加载器过滤（只有模组才需要加载器，光影/资源包不需要）
-            if (_currentType == "mod" && !string.IsNullOrEmpty(_currentLoader))
-            {
-                facetsList.Add($"[\"categories:{_currentLoader}\"]");
-            }
-
-            string facetsParam = Uri.EscapeDataString($"[{string.Join(",", facetsList)}]");
-
-            // 获取排序参数
-            string sort = (SortCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "relevance";
-
-            // 构建带分页的 URL
-            string url = $"https://api.modrinth.com/v2/search?query={Uri.EscapeDataString(_lastQuery)}&limit={PAGE_SIZE}&offset={offset}&index={sort}&facets={facetsParam}";
-
-            // 防连点：请求期间禁用翻页和搜索按钮
-            SearchBtn.IsEnabled = false;
-            PrevPageBtn.IsEnabled = false;
-            NextPageBtn.IsEnabled = false;
-
-            SetStatus("正在加载...");
-
             try
             {
-                // 加 User-Agent，Modrinth 官方推荐，避免限流
+                // 1. 禁用按钮防连点
+                PrevPageBtn.IsEnabled = false;
+                NextPageBtn.IsEnabled = false;
+                SearchBtn.IsEnabled = false;
+                PageInfoText.Text = "加载中...";
+
+                int offset = _currentPage * PAGE_SIZE;
+
+                var facetsList = new List<string>();
+                facetsList.Add($"[\"project_type:{_currentType}\"]");
+                if (!string.IsNullOrEmpty(_currentVersion)) facetsList.Add($"[\"versions:{_currentVersion}\"]");
+                if (_currentType == "mod") facetsList.Add($"[\"categories:{_currentLoader}\"]");
+
+                string facetsParam = Uri.EscapeDataString($"[{string.Join(",", facetsList)}]");
+
+                string sort = (SortCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "relevance";
+                string url = $"https://api.modrinth.com/v2/search?query={Uri.EscapeDataString(_lastQuery)}&limit={PAGE_SIZE}&offset={offset}&index={sort}&facets={facetsParam}";
+
+                // 加 User-Agent，Modrinth 官方推荐
                 var request = new HttpRequestMessage(HttpMethod.Get, url);
                 request.Headers.Add("User-Agent", "LLL_Launcher/1.0");
 
@@ -187,25 +237,93 @@ namespace WpfJavaLauncher.Views
                 var result = JsonSerializer.Deserialize<ModrinthSearchResult>(json,
                     new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
 
-                // 绑定数据到列表
-                ResultListBox.ItemsSource = result?.hits;
+                // 2. 如果没数据（比如点到第3页没东西了）
+                if (result?.hits == null || result.hits.Count == 0)
+                {
+                    ResultListBox.ItemsSource = null;
+                    MessageBox.Show("没有更多搜索结果了哦！", "提示");
 
-                // 滚动条归位到顶部
-                if (result?.hits != null && result.hits.Count > 0)
+                    // 退回上一页状态
+                    if (_currentPage > 0)
+                    {
+                        _currentPage--;
+                        PageInfoText.Text = $"第 {_currentPage + 1} 页";
+                    }
+                    else
+                    {
+                        PageInfoText.Text = "第 1 页";
+                    }
+                    return;
+                }
+
+                // 3. 安全绑定数据
+                ResultListBox.ItemsSource = result.hits;
+
+                // ==========================================
+                // 【极速并发版】：多线程同时拉取图片，速度起飞
+                // ==========================================
+                _ = Task.Run(async () =>
+                {
+                    var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = 10 }; // 同时下 10 个图
+
+                    await Parallel.ForEachAsync(result.hits, parallelOptions, async (mod, token) =>
+                    {
+                        if (string.IsNullOrEmpty(mod.icon_url)) return;
+
+                        try
+                        {
+                            using var request = new HttpRequestMessage(HttpMethod.Get, mod.icon_url);
+                            request.Headers.Add("User-Agent", "LLL_Launcher/1.0");
+
+                            // 缩短超时到 3 秒，加载不出来直接跳过
+                            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                            using var response = await _ctx.HttpClient.SendAsync(request, cts.Token);
+                            response.EnsureSuccessStatusCode();
+
+                            var bytes = await response.Content.ReadAsByteArrayAsync(cts.Token);
+
+                            // 回到 UI 线程安全赋值
+                            Dispatcher.Invoke(() =>
+                            {
+                                try
+                                {
+                                    var bitmap = new BitmapImage();
+                                    bitmap.BeginInit();
+                                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                                    bitmap.StreamSource = new MemoryStream(bytes);
+                                    bitmap.EndInit();
+                                    bitmap.Freeze(); // 冻结对象，跨线程安全
+
+                                    var container = ResultListBox.ItemContainerGenerator.ContainerFromItem(mod) as ListBoxItem;
+                                    if (container != null)
+                                    {
+                                        var img = FindVisualChild<Image>(container, "ModIcon");
+                                        if (img != null) img.Source = bitmap;
+                                    }
+                                }
+                                catch { }
+                            });
+                        }
+                        catch { /* 忽略单个图片的加载失败 */ }
+                    });
+                });
+
+                // 4. 安全重置滚动条
+                if (ResultListBox.Items.Count > 0)
                 {
                     ResultListBox.ScrollIntoView(ResultListBox.Items[0]);
                 }
 
-                // 更新分页 UI
+                // 5. 更新按钮状态
                 PageInfoText.Text = $"第 {_currentPage + 1} 页";
                 PrevPageBtn.IsEnabled = _currentPage > 0;
-                _hasNextPage = result?.hits != null && result.hits.Count == PAGE_SIZE;
+                _hasNextPage = result.hits.Count == PAGE_SIZE;
                 NextPageBtn.IsEnabled = _hasNextPage;
 
                 // 状态文本
-                if (result?.total_hits > 0)
+                if (result.total_hits > 0)
                 {
-                    SetStatus($"搜索完成，共找到 {result.total_hits} 个结果，当前第 {_currentPage + 1} 页（{result.hits?.Count ?? 0} 个）。");
+                    SetStatus($"搜索完成，共找到 {result.total_hits} 个结果，当前第 {_currentPage + 1} 页（{result.hits.Count} 个）。");
                 }
                 else
                 {
@@ -214,8 +332,11 @@ namespace WpfJavaLauncher.Views
             }
             catch (Exception ex)
             {
-                SetStatus($"加载失败：{ex.Message}");
-                ResultListBox.ItemsSource = null;
+                // 就算网络断了也不会闪退
+                MessageBox.Show($"搜索出错：{ex.Message}", "网络异常", MessageBoxButton.OK, MessageBoxImage.Warning);
+                PageInfoText.Text = $"第 {_currentPage + 1} 页";
+                PrevPageBtn.IsEnabled = _currentPage > 0;
+                NextPageBtn.IsEnabled = true;
             }
             finally
             {
@@ -368,6 +489,22 @@ namespace WpfJavaLauncher.Views
 
         private void SetStatus(string text)
             => Dispatcher.BeginInvoke(() => StatusText.Text = text);
+
+        /// <summary>
+        /// 递归查找可视化子元素（用于在 ListBox 容器里找到 DataTemplate 中的 Image）
+        /// </summary>
+        private static T? FindVisualChild<T>(DependencyObject parent, string name) where T : FrameworkElement
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is T t && t.Name == name)
+                    return t;
+                var result = FindVisualChild<T>(child, name);
+                if (result != null) return result;
+            }
+            return null;
+        }
 
         #endregion
     }
