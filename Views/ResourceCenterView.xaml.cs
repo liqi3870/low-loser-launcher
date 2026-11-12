@@ -24,11 +24,13 @@ namespace WpfJavaLauncher.Views
         private string _currentType = "mod";
         private string _currentLoader = "fabric";
         private string _currentVersion = "";
-        private bool _isDownloading;
         private int _currentPage = 0;
         private const int PAGE_SIZE = 20;
         private string _lastQuery = "";
         private bool _hasNextPage = false;
+
+        // 记录每个 Mod 的取消令牌（并发安全）
+        private System.Collections.Concurrent.ConcurrentDictionary<string, CancellationTokenSource> _activeDownloads = new();
 
         public ResourceCenterView(LauncherContext ctx)
         {
@@ -45,6 +47,16 @@ namespace WpfJavaLauncher.Views
             SearchBtn.Click += SearchBtn_Click;
             PrevPageBtn.Click += PrevPageBtn_Click;
             NextPageBtn.Click += NextPageBtn_Click;
+            CancelAllBtn.Click += (s, e) =>
+            {
+                _ctx.DownloadService.CancelAllDownloads();
+                foreach (var cts in _activeDownloads.Values)
+                {
+                    cts.Cancel();
+                }
+                SetStatus("正在取消所有下载...");
+                CancelAllBtn.IsEnabled = false;
+            };
 
             // 【核心修复】劫持鼠标滚轮事件
             // 只要鼠标在这个 UserControl 里面滚动，就强制让外层 ScrollViewer 滚动
@@ -350,15 +362,22 @@ namespace WpfJavaLauncher.Views
 
         private async void DownloadModBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (_isDownloading) return;
-
             if (sender is not Button btn || btn.Tag is not ModrinthProject selectedMod) return;
 
-            // 防止连点
+            // 如果按钮显示"取消"，说明正在下载，点击就是取消这个 Mod 的下载
+            if (btn.Content?.ToString() == "取消")
+            {
+                if (_activeDownloads.TryGetValue(selectedMod.project_id, out var cancelCts))
+                {
+                    cancelCts.Cancel();
+                }
+                return;
+            }
+
+            // 防止当前按钮连点（只禁用自己，不影响其他卡片的下载按钮）
             btn.IsEnabled = false;
             string originalContent = btn.Content?.ToString() ?? "下载";
             btn.Content = "获取中...";
-            _isDownloading = true;
 
             try
             {
@@ -424,6 +443,96 @@ namespace WpfJavaLauncher.Views
                 // 3. 找到主文件（primary=true），没有则取第一个
                 var targetFile = selectedVersion.files.FirstOrDefault(f => f.primary) ?? selectedVersion.files[0];
 
+                // ==========================================
+                // 【终极修复】一键下载前置依赖 (不依赖 version_id)
+                // ==========================================
+                var requiredDeps = selectedVersion.dependencies
+                    .Where(d => d.dependency_type == "required" && !string.IsNullOrEmpty(d.project_id))
+                    .ToList();
+
+                if (requiredDeps.Count > 0)
+                {
+                    var confirm = MessageBox.Show(
+                        $"该资源有 {requiredDeps.Count} 个必需的前置 Mod。\n是否自动为你下载并安装这些前置？\n\n(如果不下载前置，游戏极大概率会崩溃)",
+                        "发现前置依赖",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Question);
+
+                    if (confirm == MessageBoxResult.Yes)
+                    {
+                        btn.Content = "下载前置中...";
+                        SetStatus("正在获取前置 Mod 信息...");
+
+                        foreach (var dep in requiredDeps)
+                        {
+                            try
+                            {
+                                // 1. 获取前置项目详细信息
+                                string projectUrl = $"https://api.modrinth.com/v2/project/{dep.project_id}";
+                                var pReq = new HttpRequestMessage(HttpMethod.Get, projectUrl);
+                                pReq.Headers.Add("User-Agent", "LLL_Launcher/1.0");
+                                var pRes = await _ctx.HttpClient.SendAsync(pReq);
+                                if (!pRes.IsSuccessStatusCode) continue;
+
+                                var pJson = await pRes.Content.ReadAsStringAsync();
+                                var depProject = JsonSerializer.Deserialize<ModrinthProject>(pJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+                                if (depProject == null) continue;
+
+                                // 2. 获取该前置项目所有版本，并在本地过滤出最合适的
+                                string versionsUrl = $"https://api.modrinth.com/v2/project/{dep.project_id}/version";
+                                var vReq = new HttpRequestMessage(HttpMethod.Get, versionsUrl);
+                                vReq.Headers.Add("User-Agent", "LLL_Launcher/1.0");
+                                var vRes = await _ctx.HttpClient.SendAsync(vReq);
+                                if (!vRes.IsSuccessStatusCode) continue;
+
+                                var vJson = await vRes.Content.ReadAsStringAsync();
+                                var depVersions = JsonSerializer.Deserialize<List<ModrinthVersion>>(vJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+                                // 3. 过滤：优先找当前选定版本 (version_id)，没找到就找当前 MC 版本的
+                                var targetDepVersion = depVersions?.FirstOrDefault(v => v.id == dep.version_id);
+
+                                if (targetDepVersion == null && depVersions != null)
+                                {
+                                    // 如果找不到精准 id，就在兼容当前游戏版本的列表里随便挑一个最新的
+                                    targetDepVersion = depVersions.FirstOrDefault(v => v.game_versions.Contains(_currentVersion));
+                                }
+
+                                // 如果还是没找到（有些光影前置不区分版本），直接拿第一个
+                                if (targetDepVersion == null) targetDepVersion = depVersions?.FirstOrDefault();
+
+                                var depFile = targetDepVersion?.files.FirstOrDefault(f => f.primary) ?? targetDepVersion?.files[0];
+
+                                if (depFile != null && depProject != null)
+                                {
+                                    // 前置一定下在 mods 文件夹（哪怕你下的是光影）
+                                    string modsDir = Path.Combine(_ctx.GetGameDir(), "mods");
+                                    Directory.CreateDirectory(modsDir);
+                                    string depSavePath = Path.Combine(modsDir, depFile.filename);
+
+                                    if (!File.Exists(depSavePath))
+                                    {
+                                        SetStatus($"正在下载前置：{depProject.title}...");
+                                        string depDownloadUrl = depFile.url;
+                                        if (_ctx.DownloadService.DownloadSource == "bmclapi" && depDownloadUrl.Contains("cdn.modrinth.com"))
+                                        {
+                                            depDownloadUrl = depDownloadUrl.Replace("cdn.modrinth.com", "mod.mcimirror.top");
+                                        }
+
+                                        await _ctx.DownloadService.DownloadFileWithRetryAsync(depDownloadUrl, depSavePath);
+                                    }
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                // 把报错打印出来，让用户在状态栏看到
+                                SetStatus($"前置 {dep.project_id} 下载失败: {ex.Message}");
+                                await Task.Delay(2000); // 让用户看到报错
+                            }
+                        }
+                    }
+                }
+
                 // 4. 弹窗让用户选择保存目录
                 string gameDir = _ctx.GetGameDir();
                 string defaultFolder = "";
@@ -458,28 +567,94 @@ namespace WpfJavaLauncher.Views
 
                 string savePath = Path.Combine(targetFolder, targetFile.filename);
 
-                // 5. 下载（国内镜像加速）
+                // 5. 下载（根据玩家选择的下载源决定是否用镜像）
                 btn.Content = "下载中...";
-                SetStatus($"正在下载 {selectedMod.title} ({targetFile.size / 1024 / 1024} MB)...");
-                string downloadUrl = targetFile.url.Contains("cdn.modrinth.com")
-                    ? targetFile.url.Replace("cdn.modrinth.com", "mod.mcimirror.top")
-                    : targetFile.url;
+                SetStatus($"正在后台下载 {selectedMod.title} ({targetFile.size / 1024 / 1024} MB)...");
+                string downloadUrl = targetFile.url;
+                if (_ctx.DownloadService.DownloadSource == "bmclapi" && downloadUrl.Contains("cdn.modrinth.com"))
+                {
+                    downloadUrl = downloadUrl.Replace("cdn.modrinth.com", "mod.mcimirror.top");
+                }
+                else
+                {
+                    SetStatus("[提示] 正在使用官方源下载 Mod...");
+                }
 
-                await _ctx.DownloadService.DownloadFileWithRetryAsync(downloadUrl, savePath);
+                // ==========================================
+                // 给每个 Mod 生成独立取消令牌，支持单独取消
+                // ==========================================
 
-                SetStatus($"【{selectedMod.title}】下载完成！已保存到：{savePath}");
-                MessageBox.Show($"【{selectedMod.title}】下载完成！\n已保存至：{savePath}", "成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                // 创建专属令牌
+                var cts = new CancellationTokenSource();
+                _activeDownloads[selectedMod.project_id] = cts;
+                var token = cts.Token;
+
+                // 按钮变成"取消"（红色），启用以便点击取消
+                btn.Content = "取消";
+                btn.Background = Brushes.Red;
+                btn.IsEnabled = true;
+
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await _ctx.DownloadService.DownloadFileWithRetryAsync(downloadUrl, savePath, externalToken: token);
+
+                        Dispatcher.Invoke(() =>
+                        {
+                            SetStatus($"【{selectedMod.title}】下载完成！已保存到：{savePath}");
+                            ResetButton(btn);
+                        });
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        Dispatcher.Invoke(() =>
+                        {
+                            SetStatus($"【{selectedMod.title}】下载已取消。");
+                            ResetButton(btn);
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        Dispatcher.Invoke(() =>
+                        {
+                            SetStatus($"【{selectedMod.title}】下载失败：{ex.Message}");
+                            ResetButton(btn);
+                        });
+                    }
+                    finally
+                    {
+                        _activeDownloads.TryRemove(selectedMod.project_id, out _);
+                        cts.Dispose();
+
+                        // 没有其他下载了，隐藏取消按钮
+                        if (_activeDownloads.Count == 0)
+                        {
+                            Dispatcher.Invoke(() =>
+                            {
+                                CancelAllBtn.Visibility = Visibility.Collapsed;
+                                CancelAllBtn.IsEnabled = true;
+                            });
+                        }
+                    }
+                });
+
+                // 已丢给后台，直接返回，不执行 finally，交给后台任务恢复按钮
+                return;
             }
             catch (Exception ex)
             {
-                SetStatus($"下载失败：{ex.Message}");
-                MessageBox.Show($"下载失败：{ex.Message}", "错误");
+                SetStatus($"获取版本信息失败：{ex.Message}");
+                MessageBox.Show($"获取版本信息失败：{ex.Message}", "错误");
             }
             finally
             {
-                btn.IsEnabled = true;
-                btn.Content = originalContent;
-                _isDownloading = false;
+                // 如果是在获取版本或选目录时异常/取消，恢复按钮
+                if (btn.Content?.ToString() == "获取中...")
+                {
+                    btn.IsEnabled = true;
+                    btn.Content = originalContent;
+                }
             }
         }
 
@@ -489,6 +664,14 @@ namespace WpfJavaLauncher.Views
 
         private void SetStatus(string text)
             => Dispatcher.BeginInvoke(() => StatusText.Text = text);
+
+        /// <summary>恢复下载按钮原状</summary>
+        private void ResetButton(Button btn)
+        {
+            btn.Content = "下载";
+            btn.Background = (Brush)new BrushConverter().ConvertFromString("#2563EB")!;
+            btn.IsEnabled = true;
+        }
 
         /// <summary>
         /// 递归查找可视化子元素（用于在 ListBox 容器里找到 DataTemplate 中的 Image）

@@ -97,9 +97,14 @@
                 </StackPanel>
             </Grid>
 
-            <!-- 状态文本 -->
-            <TextBlock x:Name="StatusText" Foreground="#64748B"
-                       Margin="0,0,0,15" TextWrapping="Wrap"/>
+            <!-- 状态文本与取消按钮 -->
+            <Grid Margin="0,0,0,15">
+                <TextBlock x:Name="StatusText" Foreground="#64748B" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <Button x:Name="CancelAllBtn" Content="🛑 全部取消下载"
+                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Background="#DC2626" Foreground="White" Padding="15,5" FontSize="12"
+                        BorderThickness="0" Cursor="Hand" Visibility="Collapsed"/>
+            </Grid>
 
             <!-- 结果列表 -->
             <ListBox x:Name="ResultListBox" BorderThickness="0" Background="Transparent"

@@ -14,7 +14,7 @@ namespace WpfJavaLauncher.Services
     /// </summary>
     public class DownloadService
     {
-        private readonly HttpClient _downloadClient = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        private readonly HttpClient _downloadClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         private readonly Action<string> _log;
         private readonly Action<int> _setProgress;
         private readonly Action<string> _setStatus;
@@ -23,6 +23,80 @@ namespace WpfJavaLauncher.Services
         /// 主机健康追踪器：连续失败 3 次的源进入 45 秒冷却，成功即洗白。
         /// </summary>
         private readonly DownloadHostHealthTracker _healthTracker = new();
+
+        // 全局取消令牌
+        private CancellationTokenSource? _globalCts;
+
+        // 记录当前正在下载的所有临时文件路径
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _activeTempFiles = new();
+
+        /// <summary>取消当前所有下载任务</summary>
+        public void CancelAllDownloads()
+        {
+            _globalCts?.Cancel();
+        }
+
+        /// <summary>
+        /// 重新开始下载前，重置取消令牌
+        /// </summary>
+        public void ResetCancellation()
+        {
+            _globalCts?.Dispose();
+            _globalCts = new CancellationTokenSource();
+        }
+
+        /// <summary>是否正在取消</summary>
+        public bool IsCancellationRequested => _globalCts?.IsCancellationRequested ?? false;
+
+        /// <summary>获取全局取消令牌，供外部下载任务使用</summary>
+        public CancellationToken GetGlobalToken()
+        {
+            if (_globalCts == null || _globalCts.IsCancellationRequested)
+            {
+                _globalCts = new CancellationTokenSource();
+            }
+            return _globalCts.Token;
+        }
+
+        /// <summary>
+        /// 取消所有下载并清理 .part 残留文件（连根拔起版：删文件 + 删空文件夹）
+        /// </summary>
+        public void CancelAndCleanupAllDownloads()
+        {
+            // 1. 先取消所有网络请求
+            CancelAllDownloads();
+
+            // 2. 异步清理残留
+            Task.Delay(500).ContinueWith(_ =>
+            {
+                foreach (var tempPath in _activeTempFiles.Keys)
+                {
+                    try
+                    {
+                        // 第一步：删掉 .part 文件
+                        if (File.Exists(tempPath))
+                        {
+                            File.Delete(tempPath);
+                            _log($"[清理] 已删除下载残留：{Path.GetFileName(tempPath)}\r\n");
+                        }
+
+                        // 第二步：看看它所在的文件夹是不是空的，是空的就删掉
+                        string? parentDir = Path.GetDirectoryName(tempPath);
+                        if (!string.IsNullOrEmpty(parentDir) && Directory.Exists(parentDir))
+                        {
+                            // 判断文件夹里是不是没东西了
+                            if (Directory.GetFiles(parentDir).Length == 0 && Directory.GetDirectories(parentDir).Length == 0)
+                            {
+                                Directory.Delete(parentDir, false); // 只删空目录，有其他文件会报错跳过
+                                _log($"[清理] 已删除空文件夹：{Path.GetFileName(parentDir)}\r\n");
+                            }
+                        }
+                    }
+                    catch { /* 权限问题或文件被占用，静默跳过 */ }
+                }
+                _activeTempFiles.Clear();
+            });
+        }
 
         /// <summary>
         /// 并发下载线程数，由调用方在开始下载前设置。
@@ -118,7 +192,7 @@ namespace WpfJavaLauncher.Services
         /// 连续失败 3 次的源进入 45 秒冷却，冷却期间直接跳过
         /// 断点续传：.part 文件保留断点，重发 Range 头从断点继续，支持 206 Partial Content
         /// </summary>
-        public async Task<bool> DownloadFileWithRetryAsync(string url, string savePath, string? sha1 = null, long size = 0, int retries = 3, IProgress<int>? progress = null)
+        public async Task<bool> DownloadFileWithRetryAsync(string url, string savePath, string? sha1 = null, long size = 0, int retries = 3, IProgress<int>? progress = null, CancellationToken externalToken = default)
         {
             if (await IsFileValidAsync(savePath, sha1, size)) return false;
 
@@ -128,6 +202,10 @@ namespace WpfJavaLauncher.Services
 
             // 断点续传的临时文件路径，固定下来，断网后不会丢
             string tempPath = $"{savePath}.part";
+            _activeTempFiles.TryAdd(tempPath, 0); // 登记
+
+            // 直接使用外部传进来的 Token
+            var token = externalToken;
 
             foreach (var u in candidateUrls)
             {
@@ -145,6 +223,8 @@ namespace WpfJavaLauncher.Services
                 {
                     try
                     {
+                        token.ThrowIfCancellationRequested(); // 开始前检查取消
+
                         // 2. 检查临时文件是否存在，决定是否要断点续传
                         long existingLength = 0;
                         if (File.Exists(tempPath))
@@ -165,7 +245,13 @@ namespace WpfJavaLauncher.Services
                             _log($"  [续传] {host} 从 {existingLength} 字节处继续下载...\r\n");
                         }
 
-                        using var response = await _downloadClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+                        // 每次尝试设置 15 秒的"连接超时"，而不是全局超时
+                        using var connCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                        using var mergedCts = CancellationTokenSource.CreateLinkedTokenSource(token, connCts.Token);
+
+                        // 请求头返回后，取消 15 秒倒计时，后续流复制交给全局令牌
+                        using var response = await _downloadClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, mergedCts.Token);
+                        connCts.CancelAfter(Timeout.InfiniteTimeSpan);
 
                         // 错误分类
                         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
@@ -187,16 +273,17 @@ namespace WpfJavaLauncher.Services
 
                         // 3. 写入文件（追加模式），带进度回调
                         var fileMode = existingLength > 0 ? FileMode.Append : FileMode.Create;
-                        await using (var contentStream = await response.Content.ReadAsStreamAsync())
+                        await using (var contentStream = await response.Content.ReadAsStreamAsync(token))
                         await using (var fileStream = new FileStream(tempPath, fileMode, FileAccess.Write, FileShare.None))
                         {
                             long totalSize = size > 0 ? size : (response.Content.Headers.ContentLength ?? 0);
                             long totalRead = existingLength;
                             var buffer = new byte[64 * 1024];
                             int read;
-                            while ((read = await contentStream.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                            while ((read = await contentStream.ReadAsync(buffer, 0, buffer.Length, token)) > 0)
                             {
-                                await fileStream.WriteAsync(buffer, 0, read);
+                                token.ThrowIfCancellationRequested(); // 发现取消立刻抛出异常
+                                await fileStream.WriteAsync(buffer, 0, read, token);
                                 totalRead += read;
                                 if (totalSize > 0 && progress != null)
                                 {
@@ -211,6 +298,7 @@ namespace WpfJavaLauncher.Services
                             // 校验通过，重命名为正式文件
                             File.Move(tempPath, savePath, true);
                             _healthTracker.ReportSuccess(host);
+                            _activeTempFiles.TryRemove(tempPath, out _); // 成功后移除登记
                             return true;
                         }
                         else
@@ -223,8 +311,20 @@ namespace WpfJavaLauncher.Services
                     {
                         lastEx = ex;
                         _log($"  [失败] {host} - {ex.Message}\r\n");
-                        if (!ex.ShouldRetryCurrentSource) break; 
+                        if (!ex.ShouldRetryCurrentSource) break;
 
+                        if (attempt < retries) await Task.Delay(500 * attempt);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw; // 取消异常直接抛出，不重试
+                    }
+                    catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.RequestedRangeNotSatisfiable)
+                    {
+                        // 416 续传失败（残留脏数据），强制删临时文件重下
+                        try { File.Delete(tempPath); } catch { }
+                        lastEx = ex;
+                        _log($"  [416] {host} 续传失败，删除临时文件重下...\r\n");
                         if (attempt < retries) await Task.Delay(500 * attempt);
                     }
                     catch (Exception ex)
@@ -238,6 +338,7 @@ namespace WpfJavaLauncher.Services
                 _healthTracker.ReportFailure(host);
             }
 
+            _activeTempFiles.TryRemove(tempPath, out _); // 彻底失败后移除登记
             throw new Exception($"下载失败：{Path.GetFileName(savePath)} - {lastEx?.Message}");
         }
 
@@ -259,24 +360,39 @@ namespace WpfJavaLauncher.Services
             var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = DownloadThreads };
             var failed = new System.Collections.Concurrent.ConcurrentBag<string>();
 
-            await Parallel.ForEachAsync(finalTasks, parallelOptions, async (task, token) =>
+            try
             {
-                int current = Interlocked.Increment(ref done);
-                if (current % 10 == 0 || current == total)
+                await Parallel.ForEachAsync(finalTasks, parallelOptions, async (task, token) =>
                 {
-                    _setProgress((int)((double)current / total * 100));
-                    _setStatus($"{label} {current}/{total}...");
-                }
+                    // 将 Parallel 自带的 token 和全局的 token 合并
+                    using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(token, _globalCts?.Token ?? default);
 
-                try
-                {
-                    await DownloadFileWithRetryAsync(task.Url, task.Path, task.Sha1, task.Size);
-                }
-                catch (Exception ex)
-                {
-                    failed.Add($"{Path.GetFileName(task.Path)}: {ex.Message}");
-                }
-            });
+                    int current = Interlocked.Increment(ref done);
+                    if (current % 10 == 0 || current == total)
+                    {
+                        _setProgress((int)((double)current / total * 100));
+                        _setStatus($"{label} {current}/{total}...");
+                    }
+
+                    try
+                    {
+                        await DownloadFileWithRetryAsync(task.Url, task.Path, task.Sha1, task.Size, 3, null, linkedCts.Token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw; // 必须抛出，不然 Parallel 不知道要停
+                    }
+                    catch (Exception ex)
+                    {
+                        failed.Add($"{Path.GetFileName(task.Path)}: {ex.Message}");
+                    }
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                _setStatus("下载已取消");
+                throw; // 继续往上抛，让 UI 层捕获
+            }
 
             _setProgress(100);
             if (!failed.IsEmpty)

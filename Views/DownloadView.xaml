@@ -29,10 +29,10 @@
                 BorderThickness="1" Style="{StaticResource SecondaryButton}"/>
 
         <!-- 下载源选择 -->
-        <TextBlock Text="下载源 (国内镜像连不上请切官方)" Style="{StaticResource FieldLabel}"/>
+        <TextBlock Text="下载源 (官方源更稳定)" Style="{StaticResource FieldLabel}"/>
         <ComboBox x:Name="SourceCombo" HorizontalAlignment="Stretch" Margin="0,0,0,15" FontSize="13">
-            <ComboBoxItem Content="BMCLAPI 镜像 (推荐)" Tag="bmclapi" IsSelected="True"/>
-            <ComboBoxItem Content="Mojang 官方源 (直连)" Tag="official"/>
+            <ComboBoxItem Content="Mojang 官方源 (直连)" Tag="official" IsSelected="True"/>
+            <ComboBoxItem Content="BMCLAPI 镜像 (国内推荐)" Tag="bmclapi"/>
         </ComboBox>
 
         <!-- 3. 线程数设置 -->
@@ -72,6 +72,11 @@
         <ProgressBar x:Name="DownloadProgress" HorizontalAlignment="Stretch" Height="10"
                      Margin="0,0,0,10" Minimum="0" Maximum="100" Value="0"
                      Foreground="#2563EB"/>
+
+        <!-- 【新增】取消下载按钮 -->
+        <Button x:Name="CancelDownloadBtn" Content="🛑 取消下载" Style="{StaticResource PrimaryButton}"
+                HorizontalAlignment="Left" Margin="0,0,0,10" Padding="20,8"
+                Background="#DC2626" Foreground="White" Visibility="Collapsed"/>
 
         <!-- 9. 状态文本 -->
         <TextBlock x:Name="DownloadStatus" Foreground="#64748B" TextWrapping="Wrap" FontSize="13"/>

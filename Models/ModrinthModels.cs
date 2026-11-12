@@ -54,5 +54,15 @@ namespace WpfJavaLauncher
         public string name { get; set; } = "";
         public List<string> game_versions { get; set; } = new();
         public List<ModrinthFile> files { get; set; } = new();
+        // 依赖信息
+        public List<ModrinthDependency> dependencies { get; set; } = new();
+    }
+
+    // Mod 前置依赖
+    public class ModrinthDependency
+    {
+        public string version_id { get; set; } = "";
+        public string project_id { get; set; } = "";
+        public string dependency_type { get; set; } = ""; // "required", "optional", "incompatible", "embedded"
     }
 }

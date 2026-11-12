@@ -375,6 +375,13 @@ namespace WpfJavaLauncher.Services
                 var downloadService = new DownloadService(_log, p => progress.Report(("正在下载...", p)), s => progress.Report((s, 0)));
                 await downloadService.DownloadFileWithRetryAsync(url, zipPath);
 
+                // 【核心修复】解压前检查文件大小，太小的绝对是坏文件或报错网页
+                if (!File.Exists(zipPath) || new FileInfo(zipPath).Length < 1024 * 1024) // 小于 1MB 肯定不对
+                {
+                    try { File.Delete(zipPath); } catch { }
+                    throw new Exception("下载的 Java 压缩包不完整或已损坏，请检查网络后重试。");
+                }
+
                 progress.Report(("下载完成，正在解压...", 100));
 
                 // 微软的压缩包解压出来自带一层 `jdk-21.0.5+11` 这样的文件夹

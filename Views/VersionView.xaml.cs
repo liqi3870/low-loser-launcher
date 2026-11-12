@@ -28,6 +28,7 @@ namespace WpfJavaLauncher.Views
             RenameBtn.Click += RenameBtn_Click;
             DeleteBtn.Click += DeleteBtn_Click;
             ManageModsBtn.Click += ManageModsBtn_Click;
+            ImportModBtn.Click += ImportModBtn_Click;
 
             // 如果启动页下载了新版本，这里自动刷新
             _ctx.VersionsChanged += () => Dispatcher.BeginInvoke(new Action(RefreshList));
@@ -321,6 +322,68 @@ namespace WpfJavaLauncher.Views
             };
 
             dialog.ShowDialog();
+        }
+
+        private void ImportModBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (VersionListBox.SelectedItem is not VersionItem selected)
+            {
+                MessageBox.Show("请先在列表中选中一个版本。", "提示");
+                return;
+            }
+
+            var openFileDialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "Minecraft 模组文件 (*.jar)|*.jar|所有文件 (*.*)|*.*",
+                Title = "选择要导入的 Mod 文件 (可按住 Ctrl 多选)",
+                Multiselect = true // 允许一次性选多个 Mod
+            };
+
+            if (openFileDialog.ShowDialog() != true) return;
+
+            string minecraftDir = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
+            string gameDir = Path.Combine(minecraftDir, "versions", selected.VersionName, "game");
+            if (!Directory.Exists(gameDir)) gameDir = minecraftDir; // 兼容未隔离的老版本
+
+            string modsDir = Path.Combine(gameDir, "mods");
+
+            // 如果没有 mods 文件夹，自动创建一个
+            if (!Directory.Exists(modsDir))
+            {
+                Directory.CreateDirectory(modsDir);
+            }
+
+            int successCount = 0;
+            int failCount = 0;
+
+            foreach (var file in openFileDialog.FileNames)
+            {
+                try
+                {
+                    string fileName = Path.GetFileName(file);
+                    string destPath = Path.Combine(modsDir, fileName);
+
+                    // File.Copy 第三个参数 true 表示覆盖同名文件（相当于更新 Mod）
+                    File.Copy(file, destPath, true);
+                    successCount++;
+                }
+                catch (Exception ex)
+                {
+                    failCount++;
+                    _ctx.LogCallback($"[错误] 导入 {Path.GetFileName(file)} 失败：{ex.Message}\r\n");
+                }
+            }
+
+            if (successCount > 0)
+            {
+                MessageBox.Show($"成功导入 {successCount} 个 Mod 到【{selected.VersionName}】版本！\n" +
+                                (failCount > 0 ? $"有 {failCount} 个文件失败，请查看日志。" : "去启动游戏试试吧！"),
+                                "导入完成", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else if (failCount > 0)
+            {
+                MessageBox.Show("导入失败，可能文件被占用或没有权限。", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         // Mod 条目数据

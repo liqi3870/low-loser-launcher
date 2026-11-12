@@ -49,6 +49,8 @@
                     Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Cursor="Hand"/>
             <Button x:Name="ManageModsBtn" Content="🧩 管理 Mod" Margin="0,0,10,0" Padding="15,8"
                     Background="#E0F2FE" Foreground="#0284C7" BorderBrush="#BAE6FD" BorderThickness="1" Cursor="Hand"/>
+            <Button x:Name="ImportModBtn" Content="📥 导入本地 Mod" Margin="0,0,10,0" Padding="15,8"
+                    Background="#DCFCE7" Foreground="#166534" BorderBrush="#BBF7D0" BorderThickness="1" Cursor="Hand"/>
             <Button x:Name="RenameBtn" Content="✏ 重命名" Margin="0,0,10,0" Padding="15,8"
                     Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Cursor="Hand"/>
             <Button x:Name="DeleteBtn" Content="🗑 删除版本" Padding="15,8"

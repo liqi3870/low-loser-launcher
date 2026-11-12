@@ -18,6 +18,7 @@ namespace WpfJavaLauncher.Views
     public partial class LaunchView : UserControl
     {
         private readonly LauncherContext _ctx;
+        private Process? _currentGameProcess;
 
         public LaunchView(LauncherContext ctx)
         {
@@ -27,6 +28,7 @@ namespace WpfJavaLauncher.Views
             LaunchCombo.SelectionChanged += LaunchCombo_SelectionChanged;
             LaunchVersionCombo.SelectionChanged += LaunchVersionCombo_SelectionChanged;
             StartBtn.Click += StartBtn_Click;
+            CancelLaunchBtn.Click += CancelLaunchBtn_Click;
             CopyLogBtn.Click += CopyLogBtn_Click;
             OpenGameDirBtn.Click += OpenGameDirBtn_Click;
             OpenShaderDirBtn.Click += OpenShaderDirBtn_Click;
@@ -617,26 +619,65 @@ namespace WpfJavaLauncher.Views
             if (_ctx.IsLaunching) return;
             _ctx.IsLaunching = true;
 
-            // 禁用按钮防止连点
-            Button? startBtn = sender as Button;
+            // 切换按钮状态
+            StartBtn.IsEnabled = false;
+            StartBtn.Content = "正在启动...";
+            CancelLaunchBtn.Visibility = Visibility.Visible;
 
             try
             {
-                if (startBtn != null) startBtn.IsEnabled = false;
-
                 // 暂停背景视频，把 CPU/显卡性能留给游戏
                 if (Window.GetWindow(this) is MainWindow mw) mw.PauseBackgroundVideo();
-
                 await LaunchGame();
             }
             catch (Exception ex)
             {
-                AppendLog($"启动游戏时发生未捕获异常：{ex.Message}\r\n");
+                // 如果是因为取消抛出的异常，不弹错误
+                if (ex is TaskCanceledException || ex.Message.Contains("取消"))
+                {
+                    AppendLog("[提示] 启动流程已终止。\r\n");
+                }
+                else
+                {
+                    AppendLog($"启动游戏时发生异常：{ex.Message}\r\n");
+                }
             }
             finally
             {
                 _ctx.IsLaunching = false;
-                if (startBtn != null) startBtn.IsEnabled = true;
+                StartBtn.IsEnabled = true;
+                StartBtn.Content = "启动游戏";
+                CancelLaunchBtn.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void CancelLaunchBtn_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                // 1. 取消正在进行的下载（防止还在下 Assets 的时候点取消）
+                _ctx.DownloadService.CancelAllDownloads();
+
+                // 2. 如果游戏进程已经拉起来了，直接强杀
+                if (_currentGameProcess != null && !_currentGameProcess.HasExited)
+                {
+                    _currentGameProcess.Kill();
+                    AppendLog("[提示] 游戏进程已被强制终止。\r\n");
+                }
+
+                // 3. 取消启动状态
+                _ctx.IsLaunching = false;
+
+                // 4. UI 恢复
+                CancelLaunchBtn.Visibility = Visibility.Collapsed;
+                StartBtn.IsEnabled = true;
+                StartBtn.Content = "启动游戏";
+
+                AppendLog("[提示] 启动已取消。\r\n");
+            }
+            catch (Exception ex)
+            {
+                AppendLog($"[错误] 取消启动失败：{ex.Message}\r\n");
             }
         }
 
@@ -718,8 +759,14 @@ namespace WpfJavaLauncher.Views
                 AppendLog("检查并下载缺失的 libraries...\r\n");
                 await DownloadMissingLibraries(versionJsonPath, minecraftDir);
 
+                // 检查点 1
+                if (!_ctx.IsLaunching) return;
+
                 AppendLog("解压 natives...\r\n");
                 _ctx.LaunchService.ExtractNatives(versionJsonPath, minecraftDir, version);
+
+                // 检查点 2
+                if (!_ctx.IsLaunching) return;
 
                 // ==========================================
                 // 【新增】应用游戏语言
@@ -736,6 +783,9 @@ namespace WpfJavaLauncher.Views
 
                 AppendLog("检查并下载 Assets 资源...\r\n");
                 await DownloadAssets(versionJsonPath, minecraftDir);
+
+                // 检查点 3
+                if (!_ctx.IsLaunching) return;
 
                 string playerName = string.IsNullOrWhiteSpace(UsernameBox.Text) ? "Player" : UsernameBox.Text.Trim();
                 int memoryMb = 4096;
@@ -765,6 +815,7 @@ namespace WpfJavaLauncher.Views
                 AppendLog($"Java 路径：{javawExe}\r\n工作目录：{minecraftDir}\r\nClasspath：{classpath}\r\nNatives 路径：{javaLibraryPath}\r\n启动参数：{arguments}\r\n");
 
                 var proc = new Process { StartInfo = psi };
+                _currentGameProcess = proc;
                 proc.OutputDataReceived += (s, ev) => { if (ev.Data != null) AppendLog(ev.Data + "\r\n"); };
                 proc.ErrorDataReceived += (s, ev) => { if (ev.Data != null) AppendLog(ev.Data + "\r\n"); };
 
@@ -780,6 +831,9 @@ namespace WpfJavaLauncher.Views
                 // 只保留 WaitForExitAsync，等游戏退出后直接打印结果
                 await proc.WaitForExitAsync();
 
+                // 游戏正常退出，清理进程变量
+                _currentGameProcess = null;
+
                 // 游戏退出后，计算游玩时长
                 if (_ctx.UserStats.LastPlayTime != DateTime.MinValue)
                 {
@@ -792,6 +846,13 @@ namespace WpfJavaLauncher.Views
                 // 此时进程已退出，await 回 UI 上下文
                 if (proc.ExitCode != 0)
                 {
+                    // 【核心修复】如果是主动取消导致的强杀，不进入诊断
+                    if (!_ctx.IsLaunching)
+                    {
+                        AppendLog("\r\n[提示] 游戏已被手动终止，跳过崩溃诊断。\r\n");
+                        return;
+                    }
+
                     AppendLog($"\r\n[警告] 游戏异常退出！退出代码：{proc.ExitCode}\r\n");
 
                     // ===== 自动诊断模块 =====

@@ -30,8 +30,24 @@ namespace WpfJavaLauncher.Views
             VersionCombo.Items.Add("1.12.2");
             VersionCombo.SelectedIndex = 0;
 
+            // 读取保存的下载源配置
+            string savedSource = _ctx.Settings.DownloadSource;
+            if (!string.IsNullOrEmpty(savedSource))
+            {
+                foreach (ComboBoxItem item in SourceCombo.Items)
+                {
+                    if (item.Tag?.ToString() == savedSource)
+                    {
+                        SourceCombo.SelectedItem = item;
+                        break;
+                    }
+                }
+            }
+            _ctx.DownloadService.DownloadSource = savedSource;
+
             FetchVersionsBtn.Click += FetchVersionsBtn_Click;
             DownloadBtn.Click += DownloadBtn_Click;
+            CancelDownloadBtn.Click += CancelDownloadBtn_Click;
             FabricBtn.Click += FabricBtn_Click;
             QuiltBtn.Click += QuiltBtn_Click;
             NeoForgeBtn.Click += NeoForgeBtn_Click;
@@ -53,6 +69,8 @@ namespace WpfJavaLauncher.Views
             if (SourceCombo.SelectedItem is ComboBoxItem item && item.Tag is string source)
             {
                 _ctx.DownloadService.DownloadSource = source;
+                _ctx.Settings.DownloadSource = source;
+                _ctx.SaveSettings();
                 AppendLog($"[提示] 下载源已切换为：{(source == "bmclapi" ? "国内镜像" : "官方直连")}\r\n");
             }
         }
@@ -139,7 +157,18 @@ namespace WpfJavaLauncher.Views
                 DownloadProgress.Value = 0;
                 DownloadProgress.IsIndeterminate = false;
 
+                // 显示取消按钮
+                CancelDownloadBtn.Visibility = Visibility.Visible;
+                CancelDownloadBtn.IsEnabled = true;
+
+                // 每次开始下载前，重置取消令牌
+                _ctx.DownloadService.ResetCancellation();
+
                 await DownloadMinecraft();
+            }
+            catch (OperationCanceledException)
+            {
+                SetDownloadStatus("❌ 下载已取消。");
             }
             catch (Exception ex)
             {
@@ -149,7 +178,22 @@ namespace WpfJavaLauncher.Views
             {
                 DownloadBtn.Content = "开始下载";
                 SetBusy(false);
+                CancelDownloadBtn.Visibility = Visibility.Collapsed;
+                CancelDownloadBtn.IsEnabled = true;
             }
+        }
+
+        private void CancelDownloadBtn_Click(object sender, RoutedEventArgs e)
+        {
+            // 调用带清理功能的方法：取消网络请求 + 删除 .part 残留
+            _ctx.DownloadService.CancelAndCleanupAllDownloads();
+
+            SetDownloadStatus("正在取消下载并清理残留...");
+            CancelDownloadBtn.IsEnabled = false; // 防止连续点击
+
+            // 解开全局状态，让 MainWindow 知道现在没在下载
+            _isDownloading = false;
+            _ctx.IsDownloading = false;
         }
 
         private async Task DownloadMinecraft()
@@ -1276,6 +1320,14 @@ namespace WpfJavaLauncher.Views
                 if (!downloadSuccess)
                 {
                     SetDownloadStatus("下载安装器失败，请检查网络。");
+                    return;
+                }
+
+                // 检查下载的 installer 文件是不是太小了（可能下载到了错误页面）
+                if (!File.Exists(installerJar) || new FileInfo(installerJar).Length < 1024 * 50) // 小于 50KB 肯定不是正确的安装器
+                {
+                    try { File.Delete(installerJar); } catch { }
+                    SetDownloadStatus("安装器下载失败，可能下载到了错误页面，请重试。");
                     return;
                 }
 

@@ -8,6 +8,7 @@ namespace WpfJavaLauncher
         public string Memory { get; set; } = "4";
         public string LastModDownloadPath { get; set; } = "";
         public string BackgroundImagePath { get; set; } = "";
+        public string DownloadSource { get; set; } = "official"; // 默认官方源
 
         // 启动动画自定义
         public string SplashText { get; set; } = "LLL 启动器";

@@ -58,8 +58,13 @@
 
         <!-- 启动按钮 -->
         <Button x:Name="StartBtn" Content="启动游戏" Style="{StaticResource PrimaryButton}"
-                HorizontalAlignment="Stretch" Margin="0,30,0,20" Padding="10,10,10,10"
+                HorizontalAlignment="Stretch" Margin="0,30,0,10" Padding="10,10,10,10"
                 FontSize="16" Height="48" Background="#2563EB"/>
+
+        <!-- 【新增】取消启动按钮 -->
+        <Button x:Name="CancelLaunchBtn" Content="🛑 取消启动" Style="{StaticResource PrimaryButton}"
+                HorizontalAlignment="Stretch" Margin="0,0,0,20" Padding="10,10,10,10"
+                FontSize="16" Height="48" Background="#DC2626" Visibility="Collapsed"/>
 
         <!-- 日志标题与操作 -->
         <Grid Margin="0,10,0,8">
