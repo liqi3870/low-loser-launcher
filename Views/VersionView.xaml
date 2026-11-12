@@ -45,16 +45,45 @@
 
         <!-- 操作按钮区 -->
         <WrapPanel>
+            <!-- 定义统一的圆角样式 -->
+            <WrapPanel.Resources>
+                <Style TargetType="Button">
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Button">
+                                <!-- 圆角按钮 -->
+                                <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="bd" Property="Opacity" Value="0.8"/>
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="bd" Property="Opacity" Value="0.6"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                    <Setter Property="Cursor" Value="Hand"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                </Style>
+            </WrapPanel.Resources>
+
             <Button x:Name="RefreshBtn" Content="刷新列表" Margin="0,0,10,0" Padding="15,8"
-                    Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Cursor="Hand"/>
+                    Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1"/>
             <Button x:Name="ManageModsBtn" Content="🧩 管理 Mod" Margin="0,0,10,0" Padding="15,8"
-                    Background="#E0F2FE" Foreground="#0284C7" BorderBrush="#BAE6FD" BorderThickness="1" Cursor="Hand"/>
+                    Background="#E0F2FE" Foreground="#0284C7" BorderBrush="#BAE6FD"/>
             <Button x:Name="ImportModBtn" Content="📥 导入本地 Mod" Margin="0,0,10,0" Padding="15,8"
-                    Background="#DCFCE7" Foreground="#166534" BorderBrush="#BBF7D0" BorderThickness="1" Cursor="Hand"/>
+                    Background="#DCFCE7" Foreground="#166534" BorderBrush="#BBF7D0"/>
             <Button x:Name="RenameBtn" Content="✏ 重命名" Margin="0,0,10,0" Padding="15,8"
-                    Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Cursor="Hand"/>
+                    Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1"/>
             <Button x:Name="DeleteBtn" Content="🗑 删除版本" Padding="15,8"
-                    Background="#FEF2F2" Foreground="#DC2626" BorderBrush="#FCA5A5" BorderThickness="1" Cursor="Hand"/>
+                    Background="#FEF2F2" Foreground="#DC2626" BorderBrush="#FCA5A5"/>
         </WrapPanel>
         </StackPanel>
     </ScrollViewer>

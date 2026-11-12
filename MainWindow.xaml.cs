@@ -62,6 +62,16 @@ namespace WpfJavaLauncher
             _ctx.BackgroundChanged += UpdateBackground;
             UpdateBackground();
 
+            // 初始化背景音乐
+            PlayBackgroundMusic(_ctx.Settings.MusicPath, _ctx.Settings.EnableMusic);
+
+            // 音乐循环播放
+            BgMusicPlayer.MediaEnded += (s, e) =>
+            {
+                BgMusicPlayer.Position = TimeSpan.Zero;
+                BgMusicPlayer.Play();
+            };
+
             // 默认显示启动页
             SwitchToLaunch();
 
@@ -178,7 +188,15 @@ namespace WpfJavaLauncher
                 BgVideo.Visibility = Visibility.Collapsed;
                 BgImage.Visibility = Visibility.Visible;
 
-                if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return;
+                // 【核心修复】没有壁纸时，显示默认灰渐变，让卡片轮廓可见
+                if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path))
+                {
+                    DefaultBg.Visibility = Visibility.Visible;
+                    return;
+                }
+
+                // 有壁纸时，隐藏默认底色
+                DefaultBg.Visibility = Visibility.Collapsed;
 
                 string ext = System.IO.Path.GetExtension(path).ToLower();
 
@@ -205,9 +223,10 @@ namespace WpfJavaLauncher
             }
             catch
             {
-                // 图片损坏或视频解码失败，优雅降级
+                // 图片损坏或视频解码失败，优雅降级到默认底色
                 BgImage.Source = null;
                 BgVideo.Visibility = Visibility.Collapsed;
+                DefaultBg.Visibility = Visibility.Visible;
             }
         }
 
@@ -216,6 +235,33 @@ namespace WpfJavaLauncher
         {
             BgVideo.Position = TimeSpan.Zero;
             BgVideo.Play();
+        }
+
+        /// <summary>
+        /// 播放或停止背景音乐
+        /// </summary>
+        public void PlayBackgroundMusic(string path, bool enable)
+        {
+            try
+            {
+                if (enable && !string.IsNullOrEmpty(path) && System.IO.File.Exists(path))
+                {
+                    // 防止重复设置路径导致重新播放
+                    if (BgMusicPlayer.Source == null || BgMusicPlayer.Source.LocalPath != path)
+                    {
+                        BgMusicPlayer.Source = new Uri(path, UriKind.Absolute);
+                        BgMusicPlayer.Position = TimeSpan.Zero;
+                    }
+
+                    BgMusicPlayer.Play();
+                }
+                else
+                {
+                    BgMusicPlayer.Stop();
+                    BgMusicPlayer.Source = null; // 释放文件占用
+                }
+            }
+            catch { /* 音频损坏或格式不支持，静默忽略 */ }
         }
 
         /// <summary>暂停背景视频（启动游戏时调用，节省 CPU/显卡资源）</summary>

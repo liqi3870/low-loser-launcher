@@ -45,6 +45,14 @@ namespace WpfJavaLauncher.Views
             }
 
             SaveSplashBtn.Click += SaveSplashBtn_Click;
+
+            // 初始化音乐设置
+            MusicPathBox.Text = _ctx.Settings.MusicPath;
+            EnableMusicCheck.IsChecked = _ctx.Settings.EnableMusic;
+
+            BrowseMusicBtn.Click += BrowseMusicBtn_Click;
+            EnableMusicCheck.Checked += EnableMusicCheck_Changed;
+            EnableMusicCheck.Unchecked += EnableMusicCheck_Changed;
         }
 
         private void BrowseBtn_Click(object sender, RoutedEventArgs e)
@@ -100,6 +108,39 @@ namespace WpfJavaLauncher.Views
 
             _ctx.SaveSettings();
             MessageBox.Show("动画设置已保存！下次启动生效。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        private void BrowseMusicBtn_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new OpenFileDialog
+            {
+                Filter = "音频文件 (*.mp3;*.wav)|*.mp3;*.wav",
+                Title = "选择背景音乐"
+            };
+
+            if (dialog.ShowDialog() == true)
+            {
+                MusicPathBox.Text = dialog.FileName;
+                _ctx.Settings.MusicPath = dialog.FileName;
+                _ctx.SaveSettings();
+                ApplyMusic();
+            }
+        }
+
+        private void EnableMusicCheck_Changed(object sender, RoutedEventArgs e)
+        {
+            _ctx.Settings.EnableMusic = EnableMusicCheck.IsChecked == true;
+            _ctx.SaveSettings();
+            ApplyMusic();
+        }
+
+        // 让主窗口应用音乐设置
+        private void ApplyMusic()
+        {
+            if (Window.GetWindow(this) is MainWindow mw)
+            {
+                mw.PlayBackgroundMusic(_ctx.Settings.MusicPath, _ctx.Settings.EnableMusic);
+            }
         }
     }
 }

@@ -10,6 +10,10 @@ namespace WpfJavaLauncher
         public string BackgroundImagePath { get; set; } = "";
         public string DownloadSource { get; set; } = "official"; // 默认官方源
 
+        // 启动器音乐配置
+        public bool EnableMusic { get; set; } = false;
+        public string MusicPath { get; set; } = "";
+
         // 启动动画自定义
         public string SplashText { get; set; } = "LLL 启动器";
         public string SplashSubText { get; set; } = "正在准备您的游戏环境...";

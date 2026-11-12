@@ -8,7 +8,7 @@
         WindowState="Maximized"
         Background="#F0F4F8"
         Visibility="Hidden"
-        FontFamily="Microsoft YaHei, Segoe UI, sans-serif">
+        FontFamily="Segoe UI, Microsoft YaHei, sans-serif">
 
     <Window.Resources>
         <ResourceDictionary>
@@ -19,12 +19,26 @@
     </Window.Resources>
 
     <Grid>
-        <!-- 1. 绝对贴底的视频层（不受内容布局影响） -->
+        <!-- 【修改】默认底色层：淡淡的蓝色渐变 -->
+        <Border x:Name="DefaultBg" Panel.ZIndex="-3">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <!-- 左上角极浅的冰蓝，右下角稍微深一点的清爽蓝 -->
+                    <GradientStop Color="#EBF4FF" Offset="0.0"/>
+                    <GradientStop Color="#D0E2FF" Offset="1.0"/>
+                </LinearGradientBrush>
+            </Border.Background>
+        </Border>
+
+        <!-- 启动器背景音乐播放器（默认隐藏，只有声音没有画面） -->
+        <MediaElement x:Name="BgMusicPlayer" LoadedBehavior="Manual" UnloadedBehavior="Manual" Volume="0.5" Visibility="Collapsed"/>
+
+        <!-- 1. 视频层 -->
         <MediaElement x:Name="BgVideo" LoadedBehavior="Play" UnloadedBehavior="Manual"
                       MediaEnded="BgVideo_MediaEnded" Stretch="UniformToFill"
                       IsMuted="True" Volume="0" Visibility="Collapsed"/>
 
-        <!-- 2. 绝对贴底的图片/GIF层 -->
+        <!-- 2. 图片/GIF层 -->
         <Image x:Name="BgImage" Stretch="UniformToFill"/>
 
         <!-- 3. 主界面布局（内层 Grid 负责左右分栏） -->
@@ -35,7 +49,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- ================= 左侧导航栏 ================= -->
-            <Border Grid.Column="0" Background="#CC1E293B">
+            <Border Grid.Column="0" Background="#D91E293B">
                 <StackPanel Margin="0,40,0,0">
 
                     <!-- Logo/标题 -->

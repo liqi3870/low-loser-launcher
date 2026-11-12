@@ -25,11 +25,43 @@
 
             <TextBox x:Name="BgPathBox" Grid.Column="0" IsReadOnly="True" Background="#F1F5F9"/>
 
-            <Button x:Name="BrowseBtn" Grid.Column="1" Content="浏览..." Margin="10,0,0,0" Padding="15,0"
-                    Background="#F8FAFC" Foreground="#475569" BorderBrush="#E2E8F0" BorderThickness="1" Cursor="Hand"/>
+            <Button x:Name="BrowseBtn" Grid.Column="1" Content="浏览..." Margin="10,0,0,0" Padding="15,8"
+                    Background="#F8FAFC" Foreground="#475569" BorderBrush="#E2E8F0" BorderThickness="1" Cursor="Hand">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#E2E8F0"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
 
-            <Button x:Name="ClearBtn" Grid.Column="2" Content="恢复默认" Margin="10,0,0,0" Padding="15,0"
-                    Background="#FEF2F2" Foreground="#DC2626" BorderBrush="#FCA5A5" BorderThickness="1" Cursor="Hand"/>
+            <Button x:Name="ClearBtn" Grid.Column="2" Content="恢复默认" Margin="10,0,0,0" Padding="15,8"
+                    Background="#FEF2F2" Foreground="#DC2626" BorderBrush="#FCA5A5" BorderThickness="1" Cursor="Hand">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FEE2E2"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
         </Grid>
 
         <TextBlock x:Name="StatusText" Foreground="#10B981" FontWeight="Bold" Visibility="Collapsed" Text="✅ 设置已保存，背景已更新！"/>
@@ -58,10 +90,60 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- 滑动条：0 到 6，初始值 2.5，步长 0.5 -->
+                    <!-- 极简圆点滑动条（完整模板重写） -->
                     <Slider x:Name="SplashDurationSlider" Grid.Column="0" Minimum="0" Maximum="6"
                             TickFrequency="0.5" IsSnapToTickEnabled="True" Value="2.5"
-                            VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            VerticalAlignment="Center" Margin="0,0,10,0">
+                        <Slider.Template>
+                            <ControlTemplate TargetType="Slider">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto" MinHeight="{TemplateBinding MinHeight}"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <!-- 底部的灰色滑动轨道 -->
+                                    <Border Grid.Row="1" Height="4" CornerRadius="2" Background="#E2E8F0" VerticalAlignment="Center"/>
+
+                                    <!-- 圆形滑块 -->
+                                    <Track x:Name="PART_Track" Grid.Row="1">
+                                        <Track.Thumb>
+                                            <Thumb>
+                                                <Thumb.Template>
+                                                    <ControlTemplate TargetType="Thumb">
+                                                        <Grid>
+                                                            <!-- 白色圆点，带一圈主题色 -->
+                                                            <Ellipse Width="18" Height="18" Fill="White" Stroke="#3B82F6" StrokeThickness="2"/>
+                                                            <!-- 鼠标悬停的光晕 -->
+                                                            <Ellipse Width="18" Height="18" Fill="#3B82F6" Opacity="0">
+                                                                <Ellipse.Triggers>
+                                                                    <EventTrigger RoutedEvent="MouseEnter">
+                                                                        <BeginStoryboard>
+                                                                            <Storyboard>
+                                                                                <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0.2" Duration="0:0:0.1"/>
+                                                                            </Storyboard>
+                                                                        </BeginStoryboard>
+                                                                    </EventTrigger>
+                                                                    <EventTrigger RoutedEvent="MouseLeave">
+                                                                        <BeginStoryboard>
+                                                                            <Storyboard>
+                                                                                <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.1"/>
+                                                                            </Storyboard>
+                                                                        </BeginStoryboard>
+                                                                    </EventTrigger>
+                                                                </Ellipse.Triggers>
+                                                            </Ellipse>
+                                                        </Grid>
+                                                    </ControlTemplate>
+                                                </Thumb.Template>
+                                            </Thumb>
+                                        </Track.Thumb>
+                                    </Track>
+                                </Grid>
+                            </ControlTemplate>
+                        </Slider.Template>
+                    </Slider>
 
                     <!-- 实时显示秒数 -->
                     <TextBlock x:Name="SplashDurationText" Grid.Column="1" Text="2.5 秒"
@@ -80,8 +162,77 @@
                 </ComboBox>
 
                 <Button x:Name="SaveSplashBtn" Content="💾 保存动画设置" Style="{StaticResource PrimaryButton}"
-                        HorizontalAlignment="Left" Padding="20,10" Margin="0,10,0,0"/>
+                        HorizontalAlignment="Left" Padding="20,10" Margin="0,10,0,0"
+                        Background="#2563EB" Foreground="White"/>
             </StackPanel>
+        </Grid>
+
+        <Separator Margin="0,20,0,20" Background="#E2E8F0"/>
+        <TextBlock Text="启动器背景音乐" FontSize="18" FontWeight="Bold" Foreground="#1E293B" Margin="0,0,0,15"/>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <TextBox x:Name="MusicPathBox" Grid.Column="0" IsReadOnly="True" Background="#F1F5F9" ToolTip="选择本地 MP3 文件"/>
+
+            <Button x:Name="BrowseMusicBtn" Grid.Column="1" Content="浏览..." Margin="10,0,0,0" Padding="15,8"
+                    Background="#F8FAFC" Foreground="#475569" BorderBrush="#E2E8F0" BorderThickness="1" Cursor="Hand">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <!-- 悬停背景变浅灰 -->
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#E2E8F0"/>
+                            </Trigger>
+                            <!-- 按压背景变深灰，有点击反馈 -->
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#CBD5E1"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+
+            <CheckBox x:Name="EnableMusicCheck" Grid.Column="2" Content="开启背景音乐" VerticalAlignment="Center" Margin="15,0,0,0" FontSize="14" Foreground="#334155" Cursor="Hand">
+                <CheckBox.Template>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <!-- 自定义圆角方框 -->
+                            <Border x:Name="box" Width="18" Height="18" CornerRadius="5" Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <!-- 选中时的对勾，线条圆润居中 -->
+                                <Path x:Name="check" Data="M 3 9 L 7 13 L 15 4" Stroke="White" StrokeThickness="2.5" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <!-- 悬停边框变深 -->
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="box" Property="BorderBrush" Value="#94A3B8"/>
+                            </Trigger>
+                            <!-- 按压背景变浅灰 -->
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="box" Property="Background" Value="#E2E8F0"/>
+                            </Trigger>
+                            <!-- 选中时底色变主题蓝，对勾显示 -->
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="box" Property="Background" Value="#2563EB"/>
+                                <Setter TargetName="box" Property="BorderBrush" Value="#2563EB"/>
+                                <Setter TargetName="check" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </CheckBox.Template>
+            </CheckBox>
         </Grid>
     </StackPanel>
 </UserControl>
