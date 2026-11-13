@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using WpfJavaLauncher.Views;
@@ -160,57 +161,91 @@ namespace WpfJavaLauncher
             var radio = sender as RadioButton;
             if (radio == null) return;
 
-            // 完全依靠 XAML 里的 GroupName 互斥，这里只管切换页面
             switch (radio.Tag?.ToString())
             {
                 case "Launch":
-                    ContentArea.Content = _launchView;
+                    SwitchPage(_launchView);
                     break;
                 case "Version":
-                    ContentArea.Content = _versionView;
+                    SwitchPage(_versionView);
                     break;
                 case "Java":
-                    ContentArea.Content = _javaView;
+                    SwitchPage(_javaView);
                     break;
                 case "Download":
-                    ContentArea.Content = _downloadView;
+                    SwitchPage(_downloadView);
                     break;
                 case "Resource":
-                    ContentArea.Content = _resourceView;
+                    SwitchPage(_resourceView);
                     break;
                 case "Tool":
-                    ContentArea.Content = _toolView;
+                    SwitchPage(_toolView);
                     break;
                 case "Fortune":
-                    ContentArea.Content = _fortuneView;
+                    SwitchPage(_fortuneView);
                     break;
                 case "Stats":
-                    ContentArea.Content = _statsView;
+                    SwitchPage(_statsView);
                     break;
                 case "Settings":
-                    ContentArea.Content = _settingsView;
+                    SwitchPage(_settingsView);
                     break;
                 case "About":
-                    ContentArea.Content = _aboutView;
+                    SwitchPage(_aboutView);
                     break;
-            }
-
-            // 【核心新增】每次切换完，触发一次切入动画（淡入 + 上浮）
-            if (Resources["PageEnterAnimation"] is Storyboard sb)
-            {
-                sb.Begin(ContentArea);
             }
         }
 
-        private void SwitchToLaunch() => ContentArea.Content = _launchView;
-        private void SwitchToVersion() => ContentArea.Content = _versionView;
-        private void SwitchToJava() => ContentArea.Content = _javaView;
-        private void SwitchToDownload() => ContentArea.Content = _downloadView;
-        private void SwitchToResource() => ContentArea.Content = _resourceView;
-        private void SwitchToTool() => ContentArea.Content = _toolView;
-        private void SwitchToStats() => ContentArea.Content = _statsView;
-        private void SwitchToSettings() => ContentArea.Content = _settingsView;
-        private void SwitchToAbout() => ContentArea.Content = _aboutView;
+        // ==========================================
+        // 【新增】带有交错动画的页面切换逻辑
+        // ==========================================
+        private async void SwitchPage(UserControl newPage)
+        {
+            // 如果点的是当前页面，直接忽略
+            if (ContentArea.Content == newPage) return;
+
+            // 给 ContentControl 加上位移动画支持
+            if (ContentArea.RenderTransform is not TranslateTransform)
+            {
+                ContentArea.RenderTransform = new TranslateTransform(0, 0);
+            }
+
+            // 1. 如果当前有页面，先让它滑出
+            if (ContentArea.Content != null)
+            {
+                if (Resources["PageSlideOut"] is Storyboard slideOut)
+                {
+                    slideOut.Begin(ContentArea);
+                }
+                // 等待 150 毫秒让滑出动画播完
+                await Task.Delay(150);
+            }
+
+            // 2. 替换内容
+            ContentArea.Content = newPage;
+
+            // 3. 把新页面瞬间定位到右侧（准备滑入）
+            if (ContentArea.RenderTransform is TranslateTransform transform)
+            {
+                transform.X = 40;
+            }
+
+            // 4. 让新页面滑入
+            if (Resources["PageSlideIn"] is Storyboard slideIn)
+            {
+                slideIn.Begin(ContentArea);
+            }
+        }
+
+        private void SwitchToLaunch() => SwitchPage(_launchView);
+        private void SwitchToVersion() => SwitchPage(_versionView);
+        private void SwitchToJava() => SwitchPage(_javaView);
+        private void SwitchToDownload() => SwitchPage(_downloadView);
+        private void SwitchToResource() => SwitchPage(_resourceView);
+        private void SwitchToTool() => SwitchPage(_toolView);
+        private void SwitchToStats() => SwitchPage(_statsView);
+        private void SwitchToSettings() => SwitchPage(_settingsView);
+        private void SwitchToAbout() => SwitchPage(_aboutView);
 
         private void UpdateBackground()
         {

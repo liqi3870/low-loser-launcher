@@ -16,16 +16,22 @@
                 <ResourceDictionary Source="/Themes/Resources.xaml"/>
             </ResourceDictionary.MergedDictionaries>
 
-            <!-- 【新增】页面切入动画：淡入 + 微微上浮 -->
-            <Storyboard x:Key="PageEnterAnimation">
-                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.3">
+            <!-- 页面滑入动画：从右侧 40 像素处滑入，同时淡入 -->
+            <Storyboard x:Key="PageSlideIn">
+                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.2"/>
+                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="40" To="0" Duration="0:0:0.25">
                     <DoubleAnimation.EasingFunction>
                         <CubicEase EasingMode="EaseOut"/>
                     </DoubleAnimation.EasingFunction>
                 </DoubleAnimation>
-                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="20" To="0" Duration="0:0:0.3">
+            </Storyboard>
+
+            <!-- 页面滑出动画：向左滑出 40 像素，同时淡出 -->
+            <Storyboard x:Key="PageSlideOut">
+                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0" Duration="0:0:0.15"/>
+                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="0" To="-40" Duration="0:0:0.15">
                     <DoubleAnimation.EasingFunction>
-                        <CubicEase EasingMode="EaseOut"/>
+                        <CubicEase EasingMode="EaseIn"/>
                     </DoubleAnimation.EasingFunction>
                 </DoubleAnimation>
             </Storyboard>
@@ -96,7 +102,7 @@
                     </ScrollViewer.Resources>
                     <ContentControl x:Name="ContentArea">
                         <ContentControl.RenderTransform>
-                            <TranslateTransform Y="0"/>
+                            <TranslateTransform X="0"/>
                         </ContentControl.RenderTransform>
                     </ContentControl>
                 </ScrollViewer>
