@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -133,13 +134,37 @@ namespace WpfJavaLauncher
         #region 全局滚轮劫持
 
         /// <summary>
-        /// 劫持全局鼠标滚轮：无论鼠标在输入框、下拉框还是列表上，
-        /// 都强制让外层 MainScrollViewer 滚动，防止内部控件抢走滚轮事件。
+        /// 劫持全局鼠标滚轮：默认强制让外层 MainScrollViewer 滚动；
+        /// 但当鼠标在下拉框（ComboBox）的弹出列表内时，放行给下拉框自己处理。
         /// </summary>
         private void MainWindow_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
         {
             if (e.Handled) return;
 
+            // ==========================================
+            // 【核心修复】判断鼠标当前是不是在下拉框（ComboBox）的弹出列表里
+            // ==========================================
+            var originalSource = e.OriginalSource as DependencyObject;
+            if (originalSource != null)
+            {
+                // 向上遍历可视化树，看看它是不是属于 ComboBox
+                var parent = originalSource;
+                while (parent != null)
+                {
+                    // 如果是 ComboBox 的列表项或者内部元素
+                    if (parent is ComboBoxItem || parent is ComboBox)
+                    {
+                        // 放行！让下拉框内部的滚动条自己去处理滚轮
+                        return;
+                    }
+                    parent = VisualTreeHelper.GetParent(parent);
+                }
+            }
+
+            // 让当前获得焦点的下拉框失去焦点（这样它就会自动收起）
+            FocusManager.SetFocusedElement(FocusManager.GetFocusScope(this), null);
+
+            // 如果不在下拉框里，就执行全局劫持，强制滚外层页面
             if (e.Delta > 0)
             {
                 MainScrollViewer.ScrollToVerticalOffset(MainScrollViewer.VerticalOffset - 50);
@@ -149,6 +174,7 @@ namespace WpfJavaLauncher
                 MainScrollViewer.ScrollToVerticalOffset(MainScrollViewer.VerticalOffset + 50);
             }
 
+            // 标记事件已处理，内部的输入框、列表再也不能抢走滚轮
             e.Handled = true;
         }
 

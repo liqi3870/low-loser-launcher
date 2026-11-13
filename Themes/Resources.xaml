@@ -427,4 +427,53 @@
             </Trigger>
         </Style.Triggers>
     </Style>
+
+    <!-- 带有流光动画的进度条 -->
+    <Style TargetType="ProgressBar">
+        <Setter Property="Background" Value="#E2E8F0"/> <!-- 底层灰轨 -->
+        <Setter Property="Foreground" Value="#3B82F6"/> <!-- 进度条主题蓝 -->
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Height" Value="10"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid>
+                        <!-- 背景轨道 -->
+                        <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="5"/>
+
+                        <!-- 进度条填充 -->
+                        <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="5" HorizontalAlignment="Left">
+                            <Border.Clip>
+                                <RectangleGeometry RadiusX="5" RadiusY="5"/>
+                            </Border.Clip>
+
+                            <!-- 核心：流光亮条 -->
+                            <Grid>
+                                <Grid.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="#00FFFFFF" Offset="0.0"/>
+                                        <GradientStop Color="#66FFFFFF" Offset="0.5"/>
+                                        <GradientStop Color="#00FFFFFF" Offset="1.0"/>
+                                    </LinearGradientBrush>
+                                </Grid.Background>
+                                <!-- 流光扫过动画 -->
+                                <Grid.RenderTransform>
+                                    <TranslateTransform X="-200"/>
+                                </Grid.RenderTransform>
+                                <Grid.Triggers>
+                                    <EventTrigger RoutedEvent="Loaded">
+                                        <BeginStoryboard>
+                                            <Storyboard RepeatBehavior="Forever">
+                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-200" To="500" Duration="0:0:1.5"/>
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </EventTrigger>
+                                </Grid.Triggers>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>
