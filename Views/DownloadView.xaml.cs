@@ -372,7 +372,7 @@ namespace WpfJavaLauncher.Views
             var localVanilla = GetLocalVanillaVersions();
             if (localVanilla.Count == 0)
             {
-                MessageBox.Show("本地没有找到任何原版游戏，请先在下载页下载一个原版。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MacMessageBox.Show("本地没有找到任何原版游戏，请先在下载页下载一个原版。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return null;
             }
 
@@ -618,7 +618,7 @@ namespace WpfJavaLauncher.Views
                 SetDownloadStatus($"Fabric {fabricVersionName} 安装完成！已加入版本列表");
                 SetDownloadProgress(100);
                 NotifyVersionsChanged();
-                MessageBox.Show($"Fabric {loaderVersion} 已成功安装到版本列表！\n请前往「启动游戏」页面启动。", "安装成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                MacMessageBox.Show($"Fabric {loaderVersion} 已成功安装到版本列表！\n请前往「启动游戏」页面启动。", "安装成功", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -822,7 +822,7 @@ namespace WpfJavaLauncher.Views
                 SetDownloadStatus($"Quilt {quiltVersionName} 安装完成！已加入版本列表");
                 SetDownloadProgress(100);
                 NotifyVersionsChanged();
-                MessageBox.Show($"Quilt {loaderVersion} 已成功安装到版本列表！\n请前往「启动游戏」页面启动。", "安装成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                MacMessageBox.Show($"Quilt {loaderVersion} 已成功安装到版本列表！\n请前往「启动游戏」页面启动。", "安装成功", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -1388,7 +1388,7 @@ namespace WpfJavaLauncher.Views
                 SetDownloadStatus($"NeoForge {nfVersion} 安装流程结束，请检查版本列表。");
                 SetDownloadProgress(100);
                 NotifyVersionsChanged();
-                MessageBox.Show($"NeoForge {nfVersion} 已静默安装完毕！\n请前往「启动游戏」页面启动。", "安装成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                MacMessageBox.Show($"NeoForge {nfVersion} 已静默安装完毕！\n请前往「启动游戏」页面启动。", "安装成功", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -1437,9 +1437,31 @@ namespace WpfJavaLauncher.Views
 
             try
             {
-                // 1. 解压
+                // 1. 安全解压（防 Zip Slip 路径遍历攻击 CWE-22）
                 Directory.CreateDirectory(tempExtractDir);
-                System.IO.Compression.ZipFile.ExtractToDirectory(modpackPath, tempExtractDir);
+                string tempRootFull = Path.GetFullPath(tempExtractDir);
+                using var zipArchive = System.IO.Compression.ZipFile.OpenRead(modpackPath);
+                foreach (var entry in zipArchive.Entries)
+                {
+                    string entryFullName = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
+                    string destPath = Path.GetFullPath(Path.Combine(tempExtractDir, entryFullName));
+                    // 校验目标路径必须在 tempExtractDir 内，防止 ../ 越界写入缓存目录之外
+                    if (!destPath.StartsWith(tempRootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                        && destPath != tempRootFull)
+                    {
+                        SetDownloadStatus($"整合包包含非法路径条目，已跳过：{entry.FullName}");
+                        continue;
+                    }
+                    if (string.IsNullOrEmpty(entry.Name))
+                    {
+                        // 目录条目：只创建目录
+                        Directory.CreateDirectory(destPath);
+                        continue;
+                    }
+                    // 文件条目：创建父目录后解压
+                    Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+                    entry.ExtractToFile(destPath, true);
+                }
 
                 // 2. 读取 modrinth.index.json
                 string manifestPath = Path.Combine(tempExtractDir, "modrinth.index.json");
@@ -1641,7 +1663,7 @@ namespace WpfJavaLauncher.Views
                 SetDownloadStatus($"整合包 {modpackName} 导入成功！");
                 SetDownloadProgress(100);
                 NotifyVersionsChanged();
-                MessageBox.Show($"整合包 {modpackName} 导入成功！\n请前往「启动游戏」页面启动。", "导入成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                MacMessageBox.Show($"整合包 {modpackName} 导入成功！\n请前往「启动游戏」页面启动。", "导入成功", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {

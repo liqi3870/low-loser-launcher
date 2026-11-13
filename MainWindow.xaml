@@ -15,6 +15,20 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/Themes/Resources.xaml"/>
             </ResourceDictionary.MergedDictionaries>
+
+            <!-- 【新增】页面切入动画：淡入 + 微微上浮 -->
+            <Storyboard x:Key="PageEnterAnimation">
+                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.3">
+                    <DoubleAnimation.EasingFunction>
+                        <CubicEase EasingMode="EaseOut"/>
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="20" To="0" Duration="0:0:0.3">
+                    <DoubleAnimation.EasingFunction>
+                        <CubicEase EasingMode="EaseOut"/>
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+            </Storyboard>
         </ResourceDictionary>
     </Window.Resources>
 
@@ -75,7 +89,17 @@
 
             <!-- ================= 右侧内容区 ================= -->
             <Border Grid.Column="1" Style="{StaticResource CardStyle}">
-                <ContentControl x:Name="ContentArea"/>
+                <!-- 包一层 ScrollViewer，指定细滚动条样式 -->
+                <ScrollViewer x:Name="MainScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer.Resources>
+                        <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}"/>
+                    </ScrollViewer.Resources>
+                    <ContentControl x:Name="ContentArea">
+                        <ContentControl.RenderTransform>
+                            <TranslateTransform Y="0"/>
+                        </ContentControl.RenderTransform>
+                    </ContentControl>
+                </ScrollViewer>
             </Border>
         </Grid>
     </Grid>

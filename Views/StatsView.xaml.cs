@@ -35,7 +35,7 @@ namespace WpfJavaLauncher.Views
 
                     if (lostDays > 0)
                     {
-                        MessageBox.Show($"💔 你已断签 {(int)timeSinceLastSignIn.TotalDays - 1} 天！\n你的连续签到天数（{lostDays} 天）已惨遭清零。\n明天记得早点来！",
+                        MacMessageBox.Show($"💔 你已断签 {(int)timeSinceLastSignIn.TotalDays - 1} 天！\n你的连续签到天数（{lostDays} 天）已惨遭清零。\n明天记得早点来！",
                             "断签惩罚", MessageBoxButton.OK, MessageBoxImage.Error);
                     }
                 }
@@ -77,7 +77,7 @@ namespace WpfJavaLauncher.Views
 
             _ctx.SaveStats();
 
-            MessageBox.Show($"签到成功！\n当前连续签到：{stats.ContinuousSignInDays} 天。\n明天记得再来哦！",
+            MacMessageBox.Show($"签到成功！\n当前连续签到：{stats.ContinuousSignInDays} 天。\n明天记得再来哦！",
                 "打卡", MessageBoxButton.OK, MessageBoxImage.Information);
 
             LoadStatsUI();

@@ -42,13 +42,13 @@ namespace WpfJavaLauncher.Views
 
             if (string.IsNullOrEmpty(url) || !url.StartsWith("http"))
             {
-                MessageBox.Show("请输入有效的 http/https 下载链接！", "提示");
+                MacMessageBox.Show("请输入有效的 http/https 下载链接！", "提示");
                 return;
             }
 
             if (!Directory.Exists(saveDir))
             {
-                MessageBox.Show("保存目录不存在！", "提示");
+                MacMessageBox.Show("保存目录不存在！", "提示");
                 return;
             }
 
@@ -66,8 +66,8 @@ namespace WpfJavaLauncher.Views
             // 检查是否已存在
             if (File.Exists(savePath))
             {
-                var result = MessageBox.Show($"文件 {fileName} 已存在，是否覆盖？\n(如果选择否，将自动添加时间戳后缀)", "文件已存在", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (result == MessageBoxResult.No)
+                var result = MacMessageBox.Confirm($"文件 {fileName} 已存在，是否覆盖？\n(如果选择否，将自动添加时间戳后缀)", "文件已存在");
+                if (!result)
                 {
                     savePath = Path.Combine(saveDir, $"{Path.GetFileNameWithoutExtension(fileName)}_{DateTime.Now:HHmmss}{Path.GetExtension(fileName)}");
                 }
@@ -97,12 +97,12 @@ namespace WpfJavaLauncher.Views
 
                 DownloadProgress.Value = 100;
                 StatusText.Text = "✅ 下载完成！";
-                MessageBox.Show($"下载完成！\n已保存至：{savePath}", "成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                MacMessageBox.Show($"下载完成！\n已保存至：{savePath}", "成功", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
                 StatusText.Text = "❌ 下载失败";
-                MessageBox.Show($"下载失败：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                MacMessageBox.Show($"下载失败：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally
             {

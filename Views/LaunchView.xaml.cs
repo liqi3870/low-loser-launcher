@@ -231,12 +231,12 @@ namespace WpfJavaLauncher.Views
 
                 string fullLog = userInfo + LogBox.Text;
                 Clipboard.SetText(fullLog);
-                MessageBox.Show("日志已复制到剪贴板！\n请直接粘贴发给 AI。", "复制成功",
+                MacMessageBox.Show("日志已复制到剪贴板！\n请直接粘贴发给 AI。", "复制成功",
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"复制失败: {ex.Message}", "错误",
+                MacMessageBox.Show($"复制失败: {ex.Message}", "错误",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -323,7 +323,7 @@ namespace WpfJavaLauncher.Views
             }
             else
             {
-                MessageBox.Show("没有找到日志文件，可能还没启动过游戏。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+                MacMessageBox.Show("没有找到日志文件，可能还没启动过游戏。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
 
@@ -485,7 +485,7 @@ namespace WpfJavaLauncher.Views
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"搜索失败：{ex.Message}");
+                    MacMessageBox.Show($"搜索失败：{ex.Message}");
                 }
                 finally
                 {
@@ -517,7 +517,7 @@ namespace WpfJavaLauncher.Views
 
                         if (validVersions == null || validVersions.Count == 0)
                         {
-                            MessageBox.Show("该资源没有找到适配当前游戏版本的下载文件。");
+                            MacMessageBox.Show("该资源没有找到适配当前游戏版本的下载文件。");
                             return;
                         }
 
@@ -594,14 +594,14 @@ namespace WpfJavaLauncher.Views
 
                         if (!_ctx.IsLaunching)
                         {
-                            MessageBox.Show($"【{selectedMod.title}】下载完成！\n\n已自动保存到对应文件夹。", "下载成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                            MacMessageBox.Show($"【{selectedMod.title}】下载完成！\n\n已自动保存到对应文件夹。", "下载成功", MessageBoxButton.OK, MessageBoxImage.Information);
                         }
 
                         dialog.Close();
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show($"下载失败：{ex.Message}");
+                        MacMessageBox.Show($"下载失败：{ex.Message}");
                         AppendLog($"下载失败：{ex.Message}\r\n");
                     }
                 }
@@ -728,15 +728,13 @@ namespace WpfJavaLauncher.Views
                     int requiredMajor = _ctx.JavaScanner.GetRequiredJavaMajor(version);
                     string recommendJava = requiredMajor <= 8 ? "Java 8" : (requiredMajor >= 25 ? "Java 25" : "Java 21");
 
-                    var result = MessageBox.Show(
+                    var result = MacMessageBox.Confirm(
                         $"启动 Minecraft {version} 需要 {recommendJava}，但你的电脑上似乎没有安装。\n\n是否立即前往「Java 设置」页面一键下载并安装 {recommendJava}？",
-                        "缺少 Java 环境",
-                        MessageBoxButton.YesNo,
-                        MessageBoxImage.Warning);
+                        "缺少 Java 环境");
 
-                    if (result == MessageBoxResult.Yes)
+                    if (result)
                     {
-                        MessageBox.Show($"请点击左侧导航栏的「Java 设置」，然后点击「一键下载并安装 {recommendJava}」按钮。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+                        MacMessageBox.Show($"请点击左侧导航栏的「Java 设置」，然后点击「一键下载并安装 {recommendJava}」按钮。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                     return;
                 }

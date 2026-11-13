@@ -17,6 +17,12 @@ namespace WpfJavaLauncher
         private int _currentFrame = 0;
         private DispatcherTimer? _timer;
 
+        public GifImage()
+        {
+            // 控件卸载时释放资源，防止反复加载导致内存泄漏
+            Unloaded += OnUnloaded;
+        }
+
         // 依赖属性，用来绑定 GIF 的路径
         public static readonly DependencyProperty GifSourceProperty = DependencyProperty.Register(
             "GifSource", typeof(string), typeof(GifImage),
@@ -65,6 +71,18 @@ namespace WpfJavaLauncher
                 _timer.Start();
             }
             catch { /* 解析失败就静默处理，不影响启动 */ }
+        }
+
+        /// <summary>
+        /// 控件卸载时停止定时器并释放解码器和源引用，
+        /// 防止 GIF 在反复加载/切换场景下导致内存泄漏。
+        /// </summary>
+        private void OnUnloaded(object sender, RoutedEventArgs e)
+        {
+            _timer?.Stop();
+            _timer = null;
+            _decoder = null;
+            Source = null;
         }
     }
 }

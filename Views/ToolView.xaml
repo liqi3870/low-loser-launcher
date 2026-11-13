@@ -10,6 +10,9 @@
     </UserControl.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ScrollViewer.Resources>
+            <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}"/>
+        </ScrollViewer.Resources>
         <StackPanel Orientation="Vertical" Margin="0,0,15,0">
             <TextBlock Text="实用工具" Style="{StaticResource PageTitle}"/>
 

@@ -88,7 +88,7 @@ namespace WpfJavaLauncher.Views
                 _ctx.SelectedJava = item.ToString() ?? string.Empty;
                 _ctx.LogCallback($"[{DateTime.Now:HH:mm:ss}] 已将 Java 应用到启动页：{_ctx.SelectedJava}\r\n");
                 _ctx.NotifyJavaApplied(_ctx.SelectedJava);
-                MessageBox.Show("已应用到启动页，点击左侧「启动游戏」可使用。", "提示",
+                MacMessageBox.Show("已应用到启动页，点击左侧「启动游戏」可使用。", "提示",
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
@@ -130,12 +130,12 @@ namespace WpfJavaLauncher.Views
                 // 自动选中它
                 JavaCombo.SelectedItem = newJavaPath;
 
-                MessageBox.Show($"Java {javaVersion} 下载并安装成功！\n已自动为你选中，点击「应用到启动页」即可使用。", "安装成功",
+                MacMessageBox.Show($"Java {javaVersion} 下载并安装成功！\n已自动为你选中，点击「应用到启动页」即可使用。", "安装成功",
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"下载失败：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                MacMessageBox.Show($"下载失败：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
                 JavaVersionText.Text = "下载失败";
             }
             finally

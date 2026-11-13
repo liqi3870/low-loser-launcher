@@ -20,40 +20,91 @@
         </Setter>
     </Style>
 
-    <!-- 侧边导航按钮样式（Mac 胶囊形） -->
+    <!-- 侧边导航按钮样式（极致微交互版） -->
     <Style TargetType="RadioButton">
-        <Setter Property="Foreground" Value="#E2E8F0"/>
-        <!-- 文字阴影，防壁纸太亮导致看不清 -->
-        <Setter Property="Effect">
-            <Setter.Value>
-                <DropShadowEffect Color="Black" BlurRadius="2" ShadowDepth="1" Opacity="0.3"/>
-            </Setter.Value>
-        </Setter>
+        <Setter Property="Foreground" Value="#94A3B8"/> <!-- 默认未选中文字变灰，不抢戏 -->
         <Setter Property="FontSize" Value="15"/>
         <Setter Property="Margin" Value="15,5"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <!-- 圆润的胶囊形状 -->
-                    <Border x:Name="bd" Background="Transparent" CornerRadius="20" Padding="20,12" Margin="10,0">
-                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Left"/>
-                    </Border>
+                    <!-- 外层 Grid 负责整体缩放（按压反馈） -->
+                    <Grid x:Name="mainGrid" RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <ScaleTransform ScaleX="1" ScaleY="1"/>
+                        </Grid.RenderTransform>
+
+                        <!-- 1. 底层的高亮胶囊背景 -->
+                        <Border x:Name="highlightBg"
+                                Background="#3B82F6"
+                                CornerRadius="10"
+                                Margin="10,0"
+                                Opacity="0">
+                            <Border.RenderTransform>
+                                <TranslateTransform X="-20"/> <!-- 初始位置往左偏 20 像素 -->
+                            </Border.RenderTransform>
+                        </Border>
+
+                        <!-- 2. 顶层的 Hover 悬浮层（轻轻一抹灰） -->
+                        <Border x:Name="hoverBg"
+                                Background="#1AFFFFFF"
+                                CornerRadius="10"
+                                Margin="10,0"
+                                Opacity="0"/>
+
+                        <!-- 3. 文字内容 -->
+                        <Border Background="Transparent" Padding="20,12" Margin="10,0">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                        </Border>
+                    </Grid>
+
                     <ControlTemplate.Triggers>
+                        <!-- 【微交互1】鼠标悬停：底层浮现浅灰，文字变亮 -->
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="bd" Property="Background" Value="#33FFFFFF"/>
+                            <Setter TargetName="hoverBg" Property="Opacity" Value="1"/>
+                            <Setter Property="Foreground" Value="#F8FAFC"/>
                         </Trigger>
-                        <Trigger Property="IsChecked" Value="True">
-                            <!-- 选中时，半透明主题蓝，毛玻璃泛蓝光 -->
-                            <Setter TargetName="bd" Property="Background" Value="#663B82F6"/>
-                            <Setter Property="Foreground" Value="White"/>
-                            <Setter Property="FontWeight" Value="Bold"/>
-                            <!-- 选中项加微弱阴影，让胶囊浮起来 -->
-                            <Setter TargetName="bd" Property="Effect">
+
+                        <!-- 【微交互2】按下：整体微微缩小，像按在实体键上 -->
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="mainGrid" Property="RenderTransform">
                                 <Setter.Value>
-                                    <DropShadowEffect Color="Black" BlurRadius="8" ShadowDepth="2" Opacity="0.1"/>
+                                    <ScaleTransform ScaleX="0.96" ScaleY="0.96"/>
                                 </Setter.Value>
                             </Setter>
+                        </Trigger>
+
+                        <!-- 【微交互3】选中状态：丝滑划入 + 变蓝 + 文字变白 -->
+                        <Trigger Property="IsChecked" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <!-- 透明度渐变 -->
+                                        <DoubleAnimation Storyboard.TargetName="highlightBg" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.2"/>
+                                        <!-- X轴划入动画 -->
+                                        <DoubleAnimation Storyboard.TargetName="highlightBg" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="0" Duration="0:0:0.3">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut"/>
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <!-- 选中时隐藏 Hover 层，防止冲突 -->
+                                        <DoubleAnimation Storyboard.TargetName="hoverBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.1"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="highlightBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2"/>
+                                        <DoubleAnimation Storyboard.TargetName="highlightBg" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="-20" Duration="0:0:0.2"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
+
+                            <Setter Property="Foreground" Value="White"/>
+                            <Setter Property="FontWeight" Value="Bold"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -110,13 +161,23 @@
 
                         <!-- 弹出列表 -->
                         <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom"
-                               IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="Slide">
-                            <Border x:Name="dropDownBorder" Background="White" CornerRadius="8" Margin="0,5,0,0"
-                                    BorderBrush="#E5E5EA" BorderThickness="1" MinWidth="{TemplateBinding ActualWidth}"
+                               IsOpen="{TemplateBinding IsDropDownOpen}"
+                               PopupAnimation="Slide"> <!-- 滑动动画 -->
+
+                            <!-- 背景框：大圆角、带悬浮阴影、半透明磨砂白 -->
+                            <Border x:Name="dropDownBorder"
+                                    Background="#F2FFFFFF"
+                                    CornerRadius="8"
+                                    Margin="0,5,0,0"
+                                    BorderBrush="#E5E5EA"
+                                    BorderThickness="1"
+                                    MinWidth="{TemplateBinding ActualWidth}"
                                     MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                 <Border.Effect>
-                                    <DropShadowEffect Color="#000000" BlurRadius="15" ShadowDepth="3" Opacity="0.1"/>
+                                    <!-- 悬浮阴影，让它飘在页面上 -->
+                                    <DropShadowEffect Color="#000000" BlurRadius="15" ShadowDepth="3" Opacity="0.15"/>
                                 </Border.Effect>
+
                                 <ScrollViewer SnapsToDevicePixels="True">
                                     <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
                                 </ScrollViewer>
@@ -149,7 +210,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBoxItem">
-                    <Border x:Name="itemBorder" Background="Transparent" CornerRadius="4" Margin="4,2">
+                        <Border x:Name="itemBorder" Background="Transparent" CornerRadius="4" Margin="2,2">
                         <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -306,5 +367,51 @@
     <Style TargetType="TextBlock" x:Key="FieldLabel">
         <Setter Property="Foreground" Value="#64748B"/>
         <Setter Property="Margin" Value="0,0,0,5"/>
+    </Style>
+
+    <!-- 极简滚动条样式（专属 Key，哪里要用就套在哪里） -->
+    <Style TargetType="ScrollBar" x:Key="SlimScrollBar">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Width" Value="4"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ScrollBar">
+                    <Grid Background="Transparent">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <!-- 滚动的滑块：半透明浅灰色，细圆角 -->
+                                            <Border Background="#33888888" CornerRadius="2" Margin="1,0"/>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                            <!-- 点击上下空白区域翻页的按钮，设为透明 -->
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/>
+                            </Track.IncreaseRepeatButton>
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/>
+                            </Track.DecreaseRepeatButton>
+                        </Track>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <!-- 鼠标悬停时滑块稍微变深一点 -->
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="PART_Track" Property="Opacity" Value="0.8"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <!-- 兼容横向滚动条 -->
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="Auto"/>
+                <Setter Property="Height" Value="4"/>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 </ResourceDictionary>

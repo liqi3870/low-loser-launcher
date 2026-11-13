@@ -10,6 +10,9 @@
     </UserControl.Resources>
 
     <ScrollViewer x:Name="MainScrollViewer" VerticalScrollBarVisibility="Auto" Padding="5">
+        <ScrollViewer.Resources>
+            <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}"/>
+        </ScrollViewer.Resources>
         <StackPanel Orientation="Vertical">
             <!-- 标题 -->
             <TextBlock Text="资源中心" Style="{StaticResource PageTitle}"/>

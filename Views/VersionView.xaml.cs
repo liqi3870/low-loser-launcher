@@ -94,7 +94,7 @@ namespace WpfJavaLauncher.Views
         {
             if (VersionListBox.SelectedItem is not VersionItem selected)
             {
-                MessageBox.Show("请先在列表中选中一个版本。", "提示");
+                MacMessageBox.Show("请先在列表中选中一个版本。", "提示");
                 return;
             }
 
@@ -118,14 +118,14 @@ namespace WpfJavaLauncher.Views
             if (string.IsNullOrEmpty(newName) || newName == selected.VersionName) return;
             if (newName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             {
-                MessageBox.Show("名字包含非法字符！", "错误"); return;
+                MacMessageBox.Show("名字包含非法字符！", "错误"); return;
             }
 
             string minecraftDir = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
             string oldDir = Path.Combine(minecraftDir, "versions", selected.VersionName);
             string newDir = Path.Combine(minecraftDir, "versions", newName);
 
-            if (Directory.Exists(newDir)) { MessageBox.Show("该名字的版本已存在！", "错误"); return; }
+            if (Directory.Exists(newDir)) { MacMessageBox.Show("该名字的版本已存在！", "错误"); return; }
 
             try
             {
@@ -146,18 +146,18 @@ namespace WpfJavaLauncher.Views
                 _ctx.NotifyVersionsChanged(); // 通知启动页刷新
                 RefreshList();
             }
-            catch (Exception ex) { MessageBox.Show($"重命名失败：{ex.Message}"); }
+            catch (Exception ex) { MacMessageBox.Show($"重命名失败：{ex.Message}"); }
         }
 
         private void DeleteBtn_Click(object sender, RoutedEventArgs e)
         {
             if (VersionListBox.SelectedItem is not VersionItem selected)
             {
-                MessageBox.Show("请先在列表中选中一个版本。", "提示");
+                MacMessageBox.Show("请先在列表中选中一个版本。", "提示");
                 return;
             }
 
-            if (MessageBox.Show($"确定要彻底删除【{selected.VersionName}】吗？\n警告：该版本下的所有存档和 Mod 都会消失！", "危险操作", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            if (!MacMessageBox.Confirm($"确定要彻底删除【{selected.VersionName}】吗？\n警告：该版本下的所有存档和 Mod 都会消失！", "危险操作"))
                 return;
 
             string minecraftDir = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
@@ -170,14 +170,14 @@ namespace WpfJavaLauncher.Views
                 _ctx.NotifyVersionsChanged();
                 RefreshList();
             }
-            catch (Exception ex) { MessageBox.Show($"删除失败，可能游戏正在运行：{ex.Message}"); }
+            catch (Exception ex) { MacMessageBox.Show($"删除失败，可能游戏正在运行：{ex.Message}"); }
         }
 
         private void ManageModsBtn_Click(object sender, RoutedEventArgs e)
         {
             if (VersionListBox.SelectedItem is not VersionItem selected)
             {
-                MessageBox.Show("请先在列表中选中一个版本。", "提示");
+                MacMessageBox.Show("请先在列表中选中一个版本。", "提示");
                 return;
             }
 
@@ -189,7 +189,7 @@ namespace WpfJavaLauncher.Views
 
             if (!Directory.Exists(modsDir))
             {
-                MessageBox.Show("当前版本没有 mods 文件夹，可能是纯净版。", "提示");
+                MacMessageBox.Show("当前版本没有 mods 文件夹，可能是纯净版。", "提示");
                 return;
             }
 
@@ -312,12 +312,12 @@ namespace WpfJavaLauncher.Views
                         }
                     }
 
-                    MessageBox.Show("Mod 状态已更新！", "成功");
+                    MacMessageBox.Show("Mod 状态已更新！", "成功");
                     dialog.Close();
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"应用失败，可能有文件被占用：\n{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MacMessageBox.Show($"应用失败，可能有文件被占用：\n{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             };
 
@@ -328,7 +328,7 @@ namespace WpfJavaLauncher.Views
         {
             if (VersionListBox.SelectedItem is not VersionItem selected)
             {
-                MessageBox.Show("请先在列表中选中一个版本。", "提示");
+                MacMessageBox.Show("请先在列表中选中一个版本。", "提示");
                 return;
             }
 
@@ -376,13 +376,13 @@ namespace WpfJavaLauncher.Views
 
             if (successCount > 0)
             {
-                MessageBox.Show($"成功导入 {successCount} 个 Mod 到【{selected.VersionName}】版本！\n" +
+                MacMessageBox.Show($"成功导入 {successCount} 个 Mod 到【{selected.VersionName}】版本！\n" +
                                 (failCount > 0 ? $"有 {failCount} 个文件失败，请查看日志。" : "去启动游戏试试吧！"),
                                 "导入完成", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             else if (failCount > 0)
             {
-                MessageBox.Show("导入失败，可能文件被占用或没有权限。", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                MacMessageBox.Show("导入失败，可能文件被占用或没有权限。", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 

@@ -3,6 +3,8 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- 锁定运行时版本不低于 8.0.32，修复 WPF 像素着色器漏洞 CVE-2026-70007 (CVSS 8.8) -->
+    <RuntimeFrameworkVersion>8.0.32</RuntimeFrameworkVersion>
     <Nullable>enable</Nullable>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>app.ico</ApplicationIcon>

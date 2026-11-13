@@ -347,6 +347,9 @@ namespace WpfJavaLauncher.Services
         /// </summary>
         public async Task DownloadAllAsync(List<(string Url, string Path, string Sha1, long Size)> tasks, string label = "下载文件")
         {
+            // 确保全局取消令牌已初始化，避免 _globalCts 为 null 时传入 default 令牌导致漏网之鱼
+            if (_globalCts == null) _globalCts = new CancellationTokenSource();
+
             // 去重：同一个路径只下最后一次
             var unique = new Dictionary<string, (string Url, string Path, string Sha1, long Size)>(StringComparer.OrdinalIgnoreCase);
             foreach (var t in tasks) unique[t.Path] = t;
@@ -365,7 +368,7 @@ namespace WpfJavaLauncher.Services
                 await Parallel.ForEachAsync(finalTasks, parallelOptions, async (task, token) =>
                 {
                     // 将 Parallel 自带的 token 和全局的 token 合并
-                    using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(token, _globalCts?.Token ?? default);
+                    using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(token, _globalCts.Token);
 
                     int current = Interlocked.Increment(ref done);
                     if (current % 10 == 0 || current == total)

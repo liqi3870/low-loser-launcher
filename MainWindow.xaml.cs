@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using WpfJavaLauncher.Views;
 
@@ -57,6 +58,11 @@ namespace WpfJavaLauncher
             NavStats.Checked += Nav_Checked;
             NavSettings.Checked += Nav_Checked;
             NavAbout.Checked += Nav_Checked;
+
+            // ==========================================
+            // 【核心修复】劫持全局鼠标滚轮，防止内部控件抢走
+            // ==========================================
+            this.PreviewMouseWheel += MainWindow_PreviewMouseWheel;
 
             // 订阅背景变化 + 初始加载
             _ctx.BackgroundChanged += UpdateBackground;
@@ -123,6 +129,30 @@ namespace WpfJavaLauncher
             _ctx.NotifyJavaPathsChanged();
         }
 
+        #region 全局滚轮劫持
+
+        /// <summary>
+        /// 劫持全局鼠标滚轮：无论鼠标在输入框、下拉框还是列表上，
+        /// 都强制让外层 MainScrollViewer 滚动，防止内部控件抢走滚轮事件。
+        /// </summary>
+        private void MainWindow_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+        {
+            if (e.Handled) return;
+
+            if (e.Delta > 0)
+            {
+                MainScrollViewer.ScrollToVerticalOffset(MainScrollViewer.VerticalOffset - 50);
+            }
+            else
+            {
+                MainScrollViewer.ScrollToVerticalOffset(MainScrollViewer.VerticalOffset + 50);
+            }
+
+            e.Handled = true;
+        }
+
+        #endregion
+
         #region 导航切换
 
         private void Nav_Checked(object sender, RoutedEventArgs e)
@@ -163,6 +193,12 @@ namespace WpfJavaLauncher
                 case "About":
                     ContentArea.Content = _aboutView;
                     break;
+            }
+
+            // 【核心新增】每次切换完，触发一次切入动画（淡入 + 上浮）
+            if (Resources["PageEnterAnimation"] is Storyboard sb)
+            {
+                sb.Begin(ContentArea);
             }
         }
 

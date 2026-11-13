@@ -107,7 +107,7 @@ namespace WpfJavaLauncher.Views
             }
 
             _ctx.SaveSettings();
-            MessageBox.Show("动画设置已保存！下次启动生效。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            MacMessageBox.Show("动画设置已保存！下次启动生效。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         private void BrowseMusicBtn_Click(object sender, RoutedEventArgs e)
