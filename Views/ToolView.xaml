@@ -49,7 +49,7 @@
 
             <!-- 下载按钮 -->
             <Button x:Name="DownloadBtn" Content="🚀 开始高速下载" Style="{StaticResource PrimaryButton}"
-                    HorizontalAlignment="Left" Padding="30,10" FontSize="15" Background="#2563EB" Margin="0,0,0,20"/>
+                    HorizontalAlignment="Left" Padding="30,10" FontSize="15" Background="{DynamicResource ThemePrimary}" Margin="0,0,0,20"/>
 
             <!-- 进度条与状态 -->
             <ProgressBar x:Name="DownloadProgress" Height="12" Minimum="0" Maximum="100" Value="0" Foreground="#10B981" Margin="0,0,0,10"/>

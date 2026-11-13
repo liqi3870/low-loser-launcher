@@ -226,6 +226,10 @@ namespace WpfJavaLauncher.Views
                 SearchBtn.IsEnabled = false;
                 PageInfoText.Text = "加载中...";
 
+                // 【新增】显示骨架屏
+                LoadingOverlay.Visibility = Visibility.Visible;
+                ResultListBox.Visibility = Visibility.Collapsed;
+
                 int offset = _currentPage * PAGE_SIZE;
 
                 var facetsList = new List<string>();
@@ -353,6 +357,10 @@ namespace WpfJavaLauncher.Views
             finally
             {
                 SearchBtn.IsEnabled = true;
+
+                // 【新增】隐藏骨架屏，显示列表
+                LoadingOverlay.Visibility = Visibility.Collapsed;
+                ResultListBox.Visibility = Visibility.Visible;
             }
         }
 
@@ -708,7 +716,7 @@ namespace WpfJavaLauncher.Views
         private void ResetButton(Button btn)
         {
             btn.Content = "下载";
-            btn.Background = (Brush)new BrushConverter().ConvertFromString("#2563EB")!;
+            btn.Background = (Brush)Application.Current.Resources["ThemePrimary"];
             btn.IsEnabled = true;
         }
 

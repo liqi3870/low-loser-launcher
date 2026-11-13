@@ -313,7 +313,13 @@ namespace WpfJavaLauncher.Services
                         _log($"  [失败] {host} - {ex.Message}\r\n");
                         if (!ex.ShouldRetryCurrentSource) break;
 
-                        if (attempt < retries) await Task.Delay(500 * attempt);
+                        if (attempt < retries)
+                        {
+                            // 【核心修复】指数退避：第 1 次失败等 1 秒，第 2 次等 2 秒，第 3 次等 4 秒
+                            int delayMs = 1000 * (int)Math.Pow(2, attempt - 1);
+                            _log($"  [等待] {delayMs / 1000.0} 秒后重试...\r\n");
+                            await Task.Delay(delayMs);
+                        }
                     }
                     catch (OperationCanceledException)
                     {
@@ -325,13 +331,23 @@ namespace WpfJavaLauncher.Services
                         try { File.Delete(tempPath); } catch { }
                         lastEx = ex;
                         _log($"  [416] {host} 续传失败，删除临时文件重下...\r\n");
-                        if (attempt < retries) await Task.Delay(500 * attempt);
+                        if (attempt < retries)
+                        {
+                            // 【核心修复】同样应用指数退避
+                            int delayMs = 1000 * (int)Math.Pow(2, attempt - 1);
+                            await Task.Delay(delayMs);
+                        }
                     }
                     catch (Exception ex)
                     {
                         lastEx = ex;
                         _log($"  [重试 {attempt}/{retries}] {host} - 网络异常: {ex.Message}\r\n");
-                        if (attempt < retries) await Task.Delay(500 * attempt);
+                        if (attempt < retries)
+                        {
+                            // 【核心修复】同样应用指数退避
+                            int delayMs = 1000 * (int)Math.Pow(2, attempt - 1);
+                            await Task.Delay(delayMs);
+                        }
                     }
                 }
                 

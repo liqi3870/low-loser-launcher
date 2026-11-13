@@ -2,4 +2,15 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Themes/Resources.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- 全局主题色（定义在 Application 级别，DynamicResource 才能向上查找到，换肤才能生效） -->
+            <SolidColorBrush x:Key="ThemePrimary" Color="#2563EB"/>
+            <SolidColorBrush x:Key="ThemeHover" Color="#1D4ED8"/>
+        </ResourceDictionary>
+    </Application.Resources>
 </Application>

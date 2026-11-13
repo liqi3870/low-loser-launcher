@@ -290,6 +290,7 @@
 
     <!-- 主按钮（Mac 风格） -->
     <Style TargetType="Button" x:Key="PrimaryButton">
+        <Setter Property="Background" Value="{DynamicResource ThemePrimary}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -431,7 +432,7 @@
     <!-- 带有流光动画的进度条 -->
     <Style TargetType="ProgressBar">
         <Setter Property="Background" Value="#E2E8F0"/> <!-- 底层灰轨 -->
-        <Setter Property="Foreground" Value="#3B82F6"/> <!-- 进度条主题蓝 -->
+        <Setter Property="Foreground" Value="{DynamicResource ThemePrimary}"/> <!-- 进度条主题色（跟随主题换肤） -->
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Height" Value="10"/>
         <Setter Property="Template">

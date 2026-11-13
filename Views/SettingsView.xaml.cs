@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace WpfJavaLauncher.Views
@@ -140,6 +141,35 @@ namespace WpfJavaLauncher.Views
             if (Window.GetWindow(this) is MainWindow mw)
             {
                 mw.PlayBackgroundMusic(_ctx.Settings.MusicPath, _ctx.Settings.EnableMusic);
+            }
+        }
+
+        // 主题色换肤
+        private void ThemeColor_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is string colorHex)
+            {
+                try
+                {
+                    // 1. 把颜色转成 WPF 的 Color 对象
+                    var color = (Color)ColorConverter.ConvertFromString(colorHex);
+                    var newBrush = new SolidColorBrush(color);
+                    newBrush.Freeze(); // 冻结资源，提升性能并防止跨线程报错
+
+                    // 2. 【核心】强制覆盖 Application 的全局资源字典
+                    Application.Current.Resources["ThemePrimary"] = newBrush;
+
+                    // 3. 保存配置
+                    _ctx.Settings.ThemeColor = colorHex;
+                    _ctx.SaveSettings();
+
+                    // 4. 日志提示（去启动页看看有没有打印这句）
+                    _ctx.LogCallback($"[提示] 主题色已切换为：{colorHex}\r\n");
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"换肤失败：{ex.Message}");
+                }
             }
         }
     }

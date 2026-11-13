@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Threading;
+using System.Windows.Media;
 
 namespace WpfJavaLauncher;
 
@@ -9,6 +10,22 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // 读取主题颜色（直接读 settings.json，避免创建完整 LauncherContext）
+        try
+        {
+            string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Environment.ProcessPath)!, "settings.json");
+            if (System.IO.File.Exists(path))
+            {
+                var settings = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(System.IO.File.ReadAllText(path));
+                if (settings != null && !string.IsNullOrEmpty(settings.ThemeColor))
+                {
+                    var color = (Color)ColorConverter.ConvertFromString(settings.ThemeColor);
+                    Application.Current.Resources["ThemePrimary"] = new SolidColorBrush(color);
+                }
+            }
+        }
+        catch { }
 
         // 捕获 UI 线程异常
         this.DispatcherUnhandledException += (s, args) =>

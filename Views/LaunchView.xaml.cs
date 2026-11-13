@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -222,22 +223,39 @@ namespace WpfJavaLauncher.Views
         {
             try
             {
-                // 附带系统环境，方便排错
-                string userInfo = $"=== 请将以下完整内容发给 AI 排错 ===\r\n" +
-                                  $"Java 路径: {_ctx.SelectedJava}\r\n" +
-                                  $"启动版本: {LaunchVersionCombo.SelectedItem}\r\n" +
-                                  $"玩家名字: {UsernameBox.Text}\r\n" +
-                                  $"操作系统: {Environment.OSVersion}\r\n\r\n";
+                var sb = new StringBuilder();
 
-                string fullLog = userInfo + LogBox.Text;
-                Clipboard.SetText(fullLog);
-                MacMessageBox.Show("日志已复制到剪贴板！\n请直接粘贴发给 AI。", "复制成功",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
+                // 1. 收集系统与硬件信息
+                sb.AppendLine("=== 启动器诊断报告 ===");
+                sb.AppendLine($"操作系统: {Environment.OSVersion}");
+                sb.AppendLine($"CPU 架构: {Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE")}");
+                sb.AppendLine($"逻辑处理器数: {Environment.ProcessorCount}");
+                sb.AppendLine($"物理内存 (GB): {Math.Round(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1024.0 / 1024.0 / 1024.0, 1)}");
+
+                // 2. 收集启动配置
+                sb.AppendLine($"\n=== 当前启动配置 ===");
+                sb.AppendLine($"游戏版本: {LaunchVersionCombo.SelectedItem}");
+                sb.AppendLine($"Java 路径: {_ctx.SelectedJava}");
+                sb.AppendLine($"玩家名字: {UsernameBox.Text}");
+                sb.AppendLine($"分配内存: {MemoryBox.Text} GB");
+                sb.AppendLine($"自定义 JVM 参数: {CustomJvmBox.Text}");
+                sb.AppendLine($"游戏语言: {LanguageCombo.Text}");
+                sb.AppendLine($"启动器版本: V2.3 极客版");
+
+                // 3. 附加运行日志
+                sb.AppendLine("\n=== 运行日志 ===");
+                sb.AppendLine(LogBox.Text);
+
+                // 4. 复制到剪贴板
+                Clipboard.SetText(sb.ToString());
+
+                // 5. 交互反馈
+                MessageBox.Show("诊断报告已生成并复制到剪贴板！\n请直接粘贴发给 AI 排错。",
+                    "复制成功", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MacMessageBox.Show($"复制失败: {ex.Message}", "错误",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"复制失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -301,29 +319,22 @@ namespace WpfJavaLauncher.Views
 
         private void OpenLogBtn_Click(object sender, RoutedEventArgs e)
         {
-            string version = LaunchVersionCombo.SelectedItem?.ToString() ?? "";
-            if (string.IsNullOrEmpty(version) || version == "暂无已下载版本") return;
-
             string minecraftDir = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
-
-            // 日志文件可能在隔离目录，也可能在根目录
+            string version = LaunchVersionCombo.SelectedItem?.ToString() ?? "";
             string gameDir = Path.Combine(minecraftDir, "versions", version, "game");
-            string logPath = Path.Combine(gameDir, "logs", "latest.log");
 
-            // 如果隔离目录里没有，去根目录找
-            if (!File.Exists(logPath))
-            {
-                logPath = Path.Combine(minecraftDir, "logs", "latest.log");
-            }
+            // 优先打开当前版本隔离目录的日志，否则打开根目录
+            string logPath = Path.Combine(gameDir, "logs", "latest.log");
+            if (!File.Exists(logPath)) logPath = Path.Combine(minecraftDir, "logs", "latest.log");
 
             if (File.Exists(logPath))
             {
-                // 用记事本打开日志，更纯净
-                Process.Start("notepad.exe", $"\"{logPath}\"");
+                // 用系统默认的文本编辑器打开
+                Process.Start(new ProcessStartInfo(logPath) { UseShellExecute = true });
             }
             else
             {
-                MacMessageBox.Show("没有找到日志文件，可能还没启动过游戏。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show("没有找到日志文件，请先启动一次游戏。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
 
@@ -802,6 +813,9 @@ namespace WpfJavaLauncher.Views
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
+                    // 使用系统的默认编码（自适应 GBK 或 UTF-8），防止游戏输出乱码
+                    StandardOutputEncoding = System.Text.Encoding.Default,
+                    StandardErrorEncoding = System.Text.Encoding.Default
                 };
 
                 psi.ArgumentList.Clear();

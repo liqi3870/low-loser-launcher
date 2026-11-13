@@ -66,6 +66,51 @@
 
         <TextBlock x:Name="StatusText" Foreground="#10B981" FontWeight="Bold" Visibility="Collapsed" Text="✅ 设置已保存，背景已更新！"/>
 
+        <!-- 主题色选择 -->
+        <TextBlock Text="主题颜色" Style="{StaticResource FieldLabel}" Margin="0,15,0,10"/>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,20">
+            <!-- 1. 苹果蓝 -->
+            <Button Tag="#2563EB" Width="32" Height="32" Margin="0,0,15,0" Cursor="Hand" Click="ThemeColor_Click">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="#2563EB" CornerRadius="16"/>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+            <!-- 2. 极光绿 -->
+            <Button Tag="#10B981" Width="32" Height="32" Margin="0,0,15,0" Cursor="Hand" Click="ThemeColor_Click">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="#10B981" CornerRadius="16"/>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+            <!-- 3. 赛博橙 -->
+            <Button Tag="#F97316" Width="32" Height="32" Margin="0,0,15,0" Cursor="Hand" Click="ThemeColor_Click">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="#F97316" CornerRadius="16"/>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+            <!-- 4. 深邃紫 -->
+            <Button Tag="#8B5CF6" Width="32" Height="32" Margin="0,0,15,0" Cursor="Hand" Click="ThemeColor_Click">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="#8B5CF6" CornerRadius="16"/>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+            <!-- 5. 极客青 -->
+            <Button Tag="#06B6D4" Width="32" Height="32" Cursor="Hand" Click="ThemeColor_Click">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="#06B6D4" CornerRadius="16"/>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+        </StackPanel>
+
         <Separator Margin="0,20,0,20" Background="#E2E8F0"/>
         <TextBlock Text="启动动画自定义" FontSize="18" FontWeight="Bold" Foreground="#1E293B" Margin="0,0,0,15"/>
 
@@ -163,7 +208,7 @@
 
                 <Button x:Name="SaveSplashBtn" Content="💾 保存动画设置" Style="{StaticResource PrimaryButton}"
                         HorizontalAlignment="Left" Padding="20,10" Margin="0,10,0,0"
-                        Background="#2563EB" Foreground="White"/>
+                        Background="{DynamicResource ThemePrimary}" Foreground="White"/>
             </StackPanel>
         </Grid>
 

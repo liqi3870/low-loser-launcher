@@ -81,7 +81,8 @@ namespace WpfJavaLauncher
             };
 
             // 默认显示启动页
-            SwitchToLaunch();
+            // 初始页面直接赋值，不播放动画
+            ContentArea.Content = _launchView;
 
             // 扫描系统 Java（异步探测版本，不阻塞 UI），扫描完广播给各页面刷新下拉框
             _ = InitializeJavaAsync();
@@ -141,30 +142,30 @@ namespace WpfJavaLauncher
         {
             if (e.Handled) return;
 
-            // ==========================================
-            // 【核心修复】判断鼠标当前是不是在下拉框（ComboBox）的弹出列表里
-            // ==========================================
             var originalSource = e.OriginalSource as DependencyObject;
             if (originalSource != null)
             {
-                // 向上遍历可视化树，看看它是不是属于 ComboBox
                 var parent = originalSource;
                 while (parent != null)
                 {
-                    // 如果是 ComboBox 的列表项或者内部元素
                     if (parent is ComboBoxItem || parent is ComboBox)
                     {
-                        // 放行！让下拉框内部的滚动条自己去处理滚轮
-                        return;
+                        return; // 放行，让下拉框自己滚
                     }
-                    parent = VisualTreeHelper.GetParent(parent);
+
+                    // 【核心修复】必须先判断它是不是 Visual 或 Visual3D 才能往上找，否则会直接崩溃
+                    if (parent is System.Windows.Media.Visual || parent is System.Windows.Media.Media3D.Visual3D)
+                    {
+                        parent = System.Windows.Media.VisualTreeHelper.GetParent(parent);
+                    }
+                    else
+                    {
+                        break; // 遇到像 Run 这种非 Visual 的文本元素，直接停住，防止报错
+                    }
                 }
             }
 
-            // 让当前获得焦点的下拉框失去焦点（这样它就会自动收起）
-            FocusManager.SetFocusedElement(FocusManager.GetFocusScope(this), null);
-
-            // 如果不在下拉框里，就执行全局劫持，强制滚外层页面
+            // 全局滚轮劫持
             if (e.Delta > 0)
             {
                 MainScrollViewer.ScrollToVerticalOffset(MainScrollViewer.VerticalOffset - 50);
@@ -174,7 +175,6 @@ namespace WpfJavaLauncher
                 MainScrollViewer.ScrollToVerticalOffset(MainScrollViewer.VerticalOffset + 50);
             }
 
-            // 标记事件已处理，内部的输入框、列表再也不能抢走滚轮
             e.Handled = true;
         }
 
@@ -182,96 +182,75 @@ namespace WpfJavaLauncher
 
         #region 导航切换
 
-        private void Nav_Checked(object sender, RoutedEventArgs e)
+        private async void Nav_Checked(object sender, RoutedEventArgs e)
         {
             var radio = sender as RadioButton;
             if (radio == null) return;
 
+            UserControl? targetPage = null;
+
             switch (radio.Tag?.ToString())
             {
-                case "Launch":
-                    SwitchPage(_launchView);
-                    break;
-                case "Version":
-                    SwitchPage(_versionView);
-                    break;
-                case "Java":
-                    SwitchPage(_javaView);
-                    break;
-                case "Download":
-                    SwitchPage(_downloadView);
-                    break;
-                case "Resource":
-                    SwitchPage(_resourceView);
-                    break;
-                case "Tool":
-                    SwitchPage(_toolView);
-                    break;
-                case "Fortune":
-                    SwitchPage(_fortuneView);
-                    break;
-                case "Stats":
-                    SwitchPage(_statsView);
-                    break;
-                case "Settings":
-                    SwitchPage(_settingsView);
-                    break;
-                case "About":
-                    SwitchPage(_aboutView);
-                    break;
+                case "Launch": targetPage = _launchView; break;
+                case "Version": targetPage = _versionView; break;
+                case "Java": targetPage = _javaView; break;
+                case "Download": targetPage = _downloadView; break;
+                case "Resource": targetPage = _resourceView; break;
+                case "Tool": targetPage = _toolView; break;
+                case "Fortune": targetPage = _fortuneView; break;
+                case "Stats": targetPage = _statsView; break;
+                case "Settings": targetPage = _settingsView; break;
+                case "About": targetPage = _aboutView; break;
+            }
+
+            if (targetPage != null)
+            {
+                await SwitchPageWithAnimationAsync(targetPage);
             }
         }
 
         // ==========================================
-        // 【新增】带有交错动画的页面切换逻辑
+        // 【核心】带交错动画的页面切换
         // ==========================================
-        private async void SwitchPage(UserControl newPage)
+        private async Task SwitchPageWithAnimationAsync(UserControl targetPage)
         {
-            // 如果点的是当前页面，直接忽略
-            if (ContentArea.Content == newPage) return;
+            if (ContentArea.Content == targetPage) return;
 
-            // 给 ContentControl 加上位移动画支持
-            if (ContentArea.RenderTransform is not TranslateTransform)
-            {
-                ContentArea.RenderTransform = new TranslateTransform(0, 0);
-            }
-
-            // 1. 如果当前有页面，先让它滑出
+            // 1. 当前如果有页面，先滑出
             if (ContentArea.Content != null)
             {
                 if (Resources["PageSlideOut"] is Storyboard slideOut)
                 {
                     slideOut.Begin(ContentArea);
                 }
-                // 等待 150 毫秒让滑出动画播完
-                await Task.Delay(150);
+                await Task.Delay(150); // 等旧页面滑出
             }
 
-            // 2. 替换内容
-            ContentArea.Content = newPage;
+            // 2. 切换内容
+            ContentArea.Content = targetPage;
 
-            // 3. 把新页面瞬间定位到右侧（准备滑入）
+            // 3. 瞬间归位到右侧
             if (ContentArea.RenderTransform is TranslateTransform transform)
             {
                 transform.X = 40;
             }
 
-            // 4. 让新页面滑入
+            // 4. 新页面滑入
             if (Resources["PageSlideIn"] is Storyboard slideIn)
             {
                 slideIn.Begin(ContentArea);
             }
         }
 
-        private void SwitchToLaunch() => SwitchPage(_launchView);
-        private void SwitchToVersion() => SwitchPage(_versionView);
-        private void SwitchToJava() => SwitchPage(_javaView);
-        private void SwitchToDownload() => SwitchPage(_downloadView);
-        private void SwitchToResource() => SwitchPage(_resourceView);
-        private void SwitchToTool() => SwitchPage(_toolView);
-        private void SwitchToStats() => SwitchPage(_statsView);
-        private void SwitchToSettings() => SwitchPage(_settingsView);
-        private void SwitchToAbout() => SwitchPage(_aboutView);
+        private void SwitchToLaunch() => _ = SwitchPageWithAnimationAsync(_launchView);
+        private void SwitchToVersion() => _ = SwitchPageWithAnimationAsync(_versionView);
+        private void SwitchToJava() => _ = SwitchPageWithAnimationAsync(_javaView);
+        private void SwitchToDownload() => _ = SwitchPageWithAnimationAsync(_downloadView);
+        private void SwitchToResource() => _ = SwitchPageWithAnimationAsync(_resourceView);
+        private void SwitchToTool() => _ = SwitchPageWithAnimationAsync(_toolView);
+        private void SwitchToStats() => _ = SwitchPageWithAnimationAsync(_statsView);
+        private void SwitchToSettings() => _ = SwitchPageWithAnimationAsync(_settingsView);
+        private void SwitchToAbout() => _ = SwitchPageWithAnimationAsync(_aboutView);
 
         private void UpdateBackground()
         {

@@ -49,7 +49,7 @@
         <!-- 4. 下载按钮 -->
         <Button x:Name="DownloadBtn" Content="开始下载" Style="{StaticResource PrimaryButton}"
                 HorizontalAlignment="Stretch" Margin="0,0,0,15" Padding="10,12,10,12"
-                FontSize="16" Height="48" Background="#2563EB"/>
+                FontSize="16" Height="48" Background="{DynamicResource ThemePrimary}"/>
 
         <!-- 5. 一键安装 Fabric -->
         <Button x:Name="FabricBtn" Content="一键安装 Fabric 加载器" Style="{StaticResource PrimaryButton}"

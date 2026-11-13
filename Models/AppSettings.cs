@@ -19,5 +19,8 @@ namespace WpfJavaLauncher
         public string SplashSubText { get; set; } = "正在准备您的游戏环境...";
         public string SplashColor { get; set; } = "#3B82F6";
         public double SplashDuration { get; set; } = 2.5;
+
+        // 主题色配置
+        public string ThemeColor { get; set; } = "#2563EB";
     }
 }

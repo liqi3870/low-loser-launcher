@@ -62,7 +62,7 @@
         <!-- 启动按钮 -->
         <Button x:Name="StartBtn" Content="启动游戏" Style="{StaticResource PrimaryButton}"
                 HorizontalAlignment="Stretch" Margin="0,30,0,10" Padding="10,10,10,10"
-                FontSize="16" Height="48" Background="#2563EB"/>
+                FontSize="16" Height="48" Background="{DynamicResource ThemePrimary}"/>
 
         <!-- 【新增】取消启动按钮 -->
         <Button x:Name="CancelLaunchBtn" Content="🛑 取消启动" Style="{StaticResource PrimaryButton}"
@@ -101,8 +101,8 @@
             <!-- 截图文件夹 -->
             <Button x:Name="OpenScreenshotBtn" Content="📷 截图文件夹" Style="{StaticResource SecondaryButton}"
                     Padding="12,6,12,6" FontSize="13" Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Margin="0,0,10,0"/>
-            <!-- 查看报错日志 -->
-            <Button x:Name="OpenLogBtn" Content="📄 查看报错日志" Style="{StaticResource SecondaryButton}"
+            <!-- 打开日志文件 -->
+            <Button x:Name="OpenLogBtn" Content="📄 打开日志文件" Style="{StaticResource SecondaryButton}"
                     Padding="12,6,12,6" FontSize="13" Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1"/>
         </WrapPanel>
         </StackPanel>
