@@ -32,6 +32,9 @@ namespace WpfJavaLauncher.Views
         // 记录每个 Mod 的取消令牌（并发安全）
         private System.Collections.Concurrent.ConcurrentDictionary<string, CancellationTokenSource> _activeDownloads = new();
 
+        // 【核心新增】图片内存缓存池，Key 是图片 URL，Value 是加载好的位图
+        private readonly Dictionary<string, BitmapImage> _imageCache = new();
+
         public ResourceCenterView(LauncherContext ctx)
         {
             _ctx = ctx;
@@ -117,72 +120,45 @@ namespace WpfJavaLauncher.Views
                     break;
                 }
             }
+        }
 
-            if (foundVersionsDir != null)
+        // 【新增】一个专门用来找控件并赋值的辅助方法（自带重试）
+        private async void ApplyImageToUI(ModrinthProject mod, BitmapImage bitmap)
+        {
+            // 因为 ListBox 虚拟化，刚加载数据时，控件可能还没渲染出来。
+            // 我们最多等 5 次（每次 100 毫秒），总能等到它出来。
+            for (int i = 0; i < 5; i++)
             {
-                // 获取所有文件夹名，倒序排列（高版本在前）
-                var dirs = Directory.GetDirectories(foundVersionsDir)
-                    .Select(Path.GetFileName)
-                    .OrderByDescending(x => x)
-                    .ToList();
-
-                // 过滤掉非标准文件夹（至少要包含数字）
-                foreach (var dir in dirs)
+                var container = ResultListBox.ItemContainerGenerator.ContainerFromItem(mod) as ListBoxItem;
+                if (container != null)
                 {
-                    if (!string.IsNullOrEmpty(dir) && dir.Any(char.IsDigit))
+                    var img = FindVisualChild<Image>(container, "ModIcon");
+                    if (img != null)
                     {
-                        VersionCombo.Items.Add(dir);
+                        img.Source = bitmap;
+                        return; // 找到了且塞进去了，直接结束
                     }
                 }
-            }
 
-            // 有版本就选第一个，没有就兜底默认值
-            if (VersionCombo.Items.Count > 0)
-            {
-                VersionCombo.SelectedIndex = 0;
+                // 如果没找到，说明 UI 还没渲染出来，等一下再试
+                await Task.Delay(100);
             }
-            else
-            {
-                VersionCombo.Items.Add("1.21.1");
-                VersionCombo.SelectedIndex = 0;
-            }
-
-            // 同步到当前版本变量
-            UpdateCurrentVersion();
         }
-
-        /// <summary>
-        /// 从下拉框读取选中版本，提取 MC 版本号（如 fabric-1.21.1 → 1.21.1）
-        /// 支持从列表选择或手动输入。
-        /// </summary>
-        private void UpdateCurrentVersion()
-        {
-            string selectedVersion = VersionCombo.Text?.Trim() ?? "";
-
-            if (selectedVersion.Contains("fabric-") || selectedVersion.Contains("quilt-") || selectedVersion.Contains("neoforge-"))
-            {
-                var match = System.Text.RegularExpressions.Regex.Match(selectedVersion, @"(\d+\.\d+(\.\d+)?)");
-                if (match.Success) selectedVersion = match.Value;
-            }
-
-            _currentVersion = selectedVersion;
-        }
-
-        #region 过滤条件更新
 
         private void TypeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             _currentType = (TypeCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "mod";
-            // 非模组类型不需要加载器过滤
-            LoaderCombo.IsEnabled = _currentType == "mod";
         }
 
         private void LoaderCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            _currentLoader = (LoaderCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "fabric";
+            _currentLoader = (LoaderCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
         }
 
-        #endregion
+        private void UpdateCurrentVersion()
+        {
+            _currentVersion = VersionCombo.SelectedItem?.ToString() ?? "";
+        }
 
         #region 搜索 & 分页
 
@@ -208,6 +184,7 @@ namespace WpfJavaLauncher.Views
             if (_hasNextPage)
             {
                 _currentPage++;
+                _imageCache.Clear(); // 翻页时清空旧缓存，释放内存
                 await LoadDataAsync();
             }
         }
@@ -276,51 +253,49 @@ namespace WpfJavaLauncher.Views
                 ResultListBox.ItemsSource = result.hits;
 
                 // ==========================================
-                // 【极速并发版】：多线程同时拉取图片，速度起飞
+                // 【终极版】：带内存缓存 + 重试找控件
                 // ==========================================
                 _ = Task.Run(async () =>
                 {
-                    var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = 10 }; // 同时下 10 个图
+                    var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = 10 };
 
                     await Parallel.ForEachAsync(result.hits, parallelOptions, async (mod, token) =>
                     {
                         if (string.IsNullOrEmpty(mod.icon_url)) return;
+
+                        // 1. 命中缓存
+                        if (_imageCache.TryGetValue(mod.icon_url, out var cachedBitmap))
+                        {
+                            Dispatcher.Invoke(() => ApplyImageToUI(mod, cachedBitmap));
+                            return;
+                        }
 
                         try
                         {
                             using var request = new HttpRequestMessage(HttpMethod.Get, mod.icon_url);
                             request.Headers.Add("User-Agent", "LLL_Launcher/1.0");
 
-                            // 缩短超时到 3 秒，加载不出来直接跳过
-                            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                             using var response = await _ctx.HttpClient.SendAsync(request, cts.Token);
                             response.EnsureSuccessStatusCode();
 
                             var bytes = await response.Content.ReadAsByteArrayAsync(cts.Token);
 
-                            // 回到 UI 线程安全赋值
-                            Dispatcher.Invoke(() =>
-                            {
-                                try
-                                {
-                                    var bitmap = new BitmapImage();
-                                    bitmap.BeginInit();
-                                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                                    bitmap.StreamSource = new MemoryStream(bytes);
-                                    bitmap.EndInit();
-                                    bitmap.Freeze(); // 冻结对象，跨线程安全
+                            var bitmap = new BitmapImage();
+                            bitmap.BeginInit();
+                            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                            bitmap.DecodePixelWidth = 96; // 防爆内存
+                            bitmap.StreamSource = new MemoryStream(bytes);
+                            bitmap.EndInit();
+                            bitmap.Freeze();
 
-                                    var container = ResultListBox.ItemContainerGenerator.ContainerFromItem(mod) as ListBoxItem;
-                                    if (container != null)
-                                    {
-                                        var img = FindVisualChild<Image>(container, "ModIcon");
-                                        if (img != null) img.Source = bitmap;
-                                    }
-                                }
-                                catch { }
-                            });
+                            // 写入缓存
+                            _imageCache[mod.icon_url] = bitmap;
+
+                            // 2. 应用到 UI
+                            Dispatcher.Invoke(() => ApplyImageToUI(mod, bitmap));
                         }
-                        catch { /* 忽略单个图片的加载失败 */ }
+                        catch { }
                     });
                 });
 

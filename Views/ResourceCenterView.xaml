@@ -49,6 +49,7 @@
                 </TextBox>
                 <Button x:Name="SearchBtn" Grid.Column="1" Content="搜索"
                         Style="{StaticResource PrimaryButton}"
+                        Width="80"
                         Background="{DynamicResource ThemePrimary}" Padding="20,0" Height="38" Cursor="Hand"/>
             </Grid>
 
@@ -166,31 +167,32 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
 
-                                <!-- 4. 图片放大动画（后台通过 x:Name="ModIcon" 异步加载图片） -->
-                                <Image x:Name="ModIcon" Width="48" Height="48" Grid.Column="0" Margin="0,0,15,0"
-                                       Stretch="UniformToFill" RenderTransformOrigin="0.5,0.5">
-                                    <Image.RenderTransform>
-                                        <ScaleTransform ScaleX="1" ScaleY="1"/>
-                                    </Image.RenderTransform>
-                                    <Image.Triggers>
-                                        <EventTrigger RoutedEvent="MouseEnter">
-                                            <BeginStoryboard>
-                                                <Storyboard>
-                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.08" Duration="0:0:0.15"/>
-                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.08" Duration="0:0:0.15"/>
-                                                </Storyboard>
-                                            </BeginStoryboard>
-                                        </EventTrigger>
-                                        <EventTrigger RoutedEvent="MouseLeave">
-                                            <BeginStoryboard>
-                                                <Storyboard>
-                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.15"/>
-                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.15"/>
-                                                </Storyboard>
-                                            </BeginStoryboard>
-                                        </EventTrigger>
-                                    </Image.Triggers>
-                                </Image>
+                                 <!-- 图标 -->
+                                 <Image x:Name="ModIcon" Source="{Binding icon_url, Converter={StaticResource UrlToImage}}"
+                                        Width="48" Height="48" Grid.Column="0" Margin="0,0,15,0"
+                                        Stretch="UniformToFill" RenderTransformOrigin="0.5,0.5">
+                                     <Image.RenderTransform>
+                                         <ScaleTransform ScaleX="1" ScaleY="1"/>
+                                     </Image.RenderTransform>
+                                     <Image.Triggers>
+                                         <EventTrigger RoutedEvent="MouseEnter">
+                                             <BeginStoryboard>
+                                                 <Storyboard>
+                                                     <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.08" Duration="0:0:0.15"/>
+                                                     <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.08" Duration="0:0:0.15"/>
+                                                 </Storyboard>
+                                             </BeginStoryboard>
+                                         </EventTrigger>
+                                         <EventTrigger RoutedEvent="MouseLeave">
+                                             <BeginStoryboard>
+                                                 <Storyboard>
+                                                     <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.15"/>
+                                                     <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.15"/>
+                                                 </Storyboard>
+                                             </BeginStoryboard>
+                                         </EventTrigger>
+                                     </Image.Triggers>
+                                 </Image>
 
                                 <!-- 文字信息（保持不变） -->
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">

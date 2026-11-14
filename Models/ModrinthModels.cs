@@ -45,6 +45,10 @@ namespace WpfJavaLauncher
         public string client_side { get; set; } = "";
         public string server_side { get; set; } = "";
         public string license { get; set; } = "";
+
+        // 【新增】用来存放下载好的图片数据，UI 会自动绑定它
+        [System.Text.Json.Serialization.JsonIgnore]
+        public System.Windows.Media.Imaging.BitmapImage? CachedIcon { get; set; }
     }
 
     // Mod 版本下载链接响应
