@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -203,6 +204,10 @@ namespace WpfJavaLauncher.Views
                 SearchBtn.IsEnabled = false;
                 PageInfoText.Text = "加载中...";
 
+                // 启动搜索按钮旋转动画
+                SearchBtn.Content = "⏳";
+                (FindResource("SearchSpinner") as Storyboard)?.Begin(SearchBtn);
+
                 // 【新增】显示骨架屏
                 LoadingOverlay.Visibility = Visibility.Visible;
                 ResultListBox.Visibility = Visibility.Collapsed;
@@ -331,6 +336,9 @@ namespace WpfJavaLauncher.Views
             }
             finally
             {
+                // 停止搜索按钮旋转动画，恢复文字
+                (FindResource("SearchSpinner") as Storyboard)?.Stop(SearchBtn);
+                SearchBtn.Content = "搜索";
                 SearchBtn.IsEnabled = true;
 
                 // 【新增】隐藏骨架屏，显示列表
@@ -709,6 +717,55 @@ namespace WpfJavaLauncher.Views
                 if (result != null) return result;
             }
             return null;
+        }
+
+        // 鼠标在卡片内移动时，让径向光晕跟随鼠标
+        private void ModCard_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            if (sender is Border border)
+            {
+                var glow = FindVisualChild<Border>(border, "HoverGlow");
+                if (glow == null) return;
+
+                // 1. 获取鼠标在卡片内的相对坐标
+                System.Windows.Point mousePos = e.GetPosition(border);
+
+                // 2. 计算相对百分比位置 (0.0 到 1.0)
+                double xPercent = Math.Max(0, Math.Min(1, mousePos.X / border.ActualWidth));
+                double yPercent = Math.Max(0, Math.Min(1, mousePos.Y / border.ActualHeight));
+
+                // 3. 【核心修复】每次移动都创建一个全新的 RadialGradientBrush，避免修改被冻结的对象
+                var newBrush = new System.Windows.Media.RadialGradientBrush
+                {
+                    Center = new System.Windows.Point(xPercent, yPercent),
+                    GradientOrigin = new System.Windows.Point(xPercent, yPercent),
+                    RadiusX = 0.6,
+                    RadiusY = 0.6
+                };
+
+                // 添加颜色：中心是半透明蓝色，边缘全透明
+                newBrush.GradientStops.Add(new System.Windows.Media.GradientStop(System.Windows.Media.Color.FromArgb(0x55, 0x3B, 0x82, 0xF6), 0));
+                newBrush.GradientStops.Add(new System.Windows.Media.GradientStop(System.Windows.Media.Color.FromArgb(0x00, 0x3B, 0x82, 0xF6), 1));
+
+                glow.Background = newBrush;
+
+                // 4. 显示光晕
+                glow.Opacity = 1;
+            }
+        }
+
+        // 鼠标离开卡片时，隐藏光晕
+        private void ModCard_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            if (sender is Border border)
+            {
+                var glow = FindVisualChild<Border>(border, "HoverGlow");
+                if (glow != null)
+                {
+                    // 隐藏光晕
+                    glow.Opacity = 0;
+                }
+            }
         }
 
         #endregion

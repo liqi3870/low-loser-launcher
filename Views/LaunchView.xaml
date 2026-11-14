@@ -35,12 +35,12 @@
 
             <StackPanel Grid.Column="0">
                 <TextBlock Text="玩家名字" Style="{StaticResource FieldLabel}"/>
-                <TextBox x:Name="UsernameBox" Text="Player"/>
+                <TextBox x:Name="UsernameBox" Text="Player" LostFocus="UsernameBox_LostFocus"/>
             </StackPanel>
 
             <StackPanel Grid.Column="1">
                 <TextBlock Text="最大内存 (GB)" Style="{StaticResource FieldLabel}"/>
-                <TextBox x:Name="MemoryBox" Text="4"/>
+                <TextBox x:Name="MemoryBox" Text="4" LostFocus="MemoryBox_LostFocus"/>
             </StackPanel>
         </Grid>
 

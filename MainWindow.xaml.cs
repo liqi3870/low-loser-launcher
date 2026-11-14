@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -26,6 +27,9 @@ namespace WpfJavaLauncher
         private readonly StatsView _statsView;
         private readonly SettingsView _settingsView;
         private readonly AboutView _aboutView;
+
+        // 侧边栏折叠控制
+        private bool _isNavCollapsed = false;
 
         public MainWindow()
         {
@@ -60,6 +64,9 @@ namespace WpfJavaLauncher
             NavStats.Checked += Nav_Checked;
             NavSettings.Checked += Nav_Checked;
             NavAbout.Checked += Nav_Checked;
+
+            // 监听窗口尺寸变化，窗口过窄时自动折叠侧边栏
+            this.SizeChanged += MainWindow_SizeChanged;
 
             // ==========================================
             // 【核心修复】劫持全局鼠标滚轮，防止内部控件抢走
@@ -123,6 +130,105 @@ namespace WpfJavaLauncher
             {
                 // 用户选了 0 秒，直接显示主界面
                 this.Visibility = Visibility.Visible;
+            }
+        }
+
+        // ==========================================
+        // 侧边栏折叠：手动按钮切换 + 窗口过窄时自动折叠
+        // ==========================================
+        private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            // 窗口过窄时自动折叠，变宽时自动展开（仅在状态不符时触发切换）
+            if (e.NewSize.Width < 700 && !_isNavCollapsed)
+                ToggleNavBtn_Click(this, null!);
+            else if (e.NewSize.Width >= 700 && _isNavCollapsed)
+                ToggleNavBtn_Click(this, null!);
+        }
+
+        private void ToggleNavBtn_Click(object sender, RoutedEventArgs e)
+        {
+            _isNavCollapsed = !_isNavCollapsed;
+
+            // 1. 宽度平滑收缩/展开动画
+            var widthAnimation = new GridLengthAnimation
+            {
+                From = new GridLength(NavColumn.ActualWidth),
+                To = new GridLength(_isNavCollapsed ? 70 : 220),
+                Duration = TimeSpan.FromMilliseconds(250),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            NavColumn.BeginAnimation(System.Windows.Controls.ColumnDefinition.WidthProperty, widthAnimation);
+
+            // 2. 箭头方向切换
+            ToggleIcon.Text = _isNavCollapsed ? "\uE76C" : "\uE76B";
+
+            // 3. 准备控件数组
+            var buttons = new[] { NavLaunch, NavVersion, NavJava, NavDownload, NavResource, NavTool, NavFortune, NavStats, NavSettings, NavAbout };
+
+            if (_isNavCollapsed)
+            {
+                // 【阶段一】折叠：先让所有按钮和 Logo 淡出（0.1秒）
+                var fadeOut = new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(100));
+
+                // 当淡出完成后，立刻切换文字和样式，然后再淡入
+                fadeOut.Completed += (s, ev) =>
+                {
+                    Dispatcher.Invoke(() =>
+                    {
+                        LogoText.Visibility = Visibility.Collapsed;
+
+                        var miniStyle = (Style)FindResource("MiniNavStyle");
+                        NavLaunch.Content = "🚀"; NavVersion.Content = "📦"; NavJava.Content = "☕"; NavDownload.Content = "📥"; NavResource.Content = "🛒";
+                        NavTool.Content = "🔧"; NavFortune.Content = "🔮"; NavStats.Content = "📊"; NavSettings.Content = "⚙️"; NavAbout.Content = "ℹ️";
+
+                        foreach (var btn in buttons)
+                        {
+                            btn.Style = miniStyle;
+                            btn.Foreground = System.Windows.Media.Brushes.White;
+
+                            // 重新淡入
+                            var fadeIn = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150));
+                            btn.BeginAnimation(UIElement.OpacityProperty, fadeIn);
+                        }
+                    });
+                };
+
+                foreach (var btn in buttons)
+                {
+                    btn.BeginAnimation(UIElement.OpacityProperty, fadeOut);
+                }
+            }
+            else
+            {
+                // 【阶段二】展开：同样的逻辑，先淡出
+                var fadeOut = new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(100));
+
+                fadeOut.Completed += (s, ev) =>
+                {
+                    Dispatcher.Invoke(() =>
+                    {
+                        LogoText.Visibility = Visibility.Visible;
+
+                        var normalStyle = (Style)FindResource("NavRadioStyle");
+                        NavLaunch.Content = "🚀 启动页"; NavVersion.Content = "📦 版本管理"; NavJava.Content = "☕ Java 设置"; NavDownload.Content = "📥 下载页"; NavResource.Content = "🛒 资源中心";
+                        NavTool.Content = "🔧 实用工具"; NavFortune.Content = "🔮 没用功能"; NavStats.Content = "📊 战绩签到"; NavSettings.Content = "⚙️ 设置"; NavAbout.Content = "ℹ️ 关于";
+
+                        foreach (var btn in buttons)
+                        {
+                            btn.Style = normalStyle;
+                            btn.Foreground = System.Windows.Media.Brushes.White;
+
+                            // 重新淡入
+                            var fadeIn = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150));
+                            btn.BeginAnimation(UIElement.OpacityProperty, fadeIn);
+                        }
+                    });
+                };
+
+                foreach (var btn in buttons)
+                {
+                    btn.BeginAnimation(UIElement.OpacityProperty, fadeOut);
+                }
             }
         }
 

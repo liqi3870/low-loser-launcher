@@ -13,16 +13,16 @@
         <!-- 半透明白边框，营造玻璃边缘反光 -->
         <Setter Property="BorderBrush" Value="#66FFFFFF"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <!-- 极度轻盈的阴影 -->
+        <!-- 阴影更大、更淡、几乎摸不到边界 -->
         <Setter Property="Effect">
             <Setter.Value>
-                <DropShadowEffect Color="#000000" BlurRadius="40" ShadowDepth="4" Direction="270" Opacity="0.1"/>
+                <DropShadowEffect Color="#0F172A" BlurRadius="45" ShadowDepth="8" Direction="270" Opacity="0.06"/>
             </Setter.Value>
         </Setter>
     </Style>
 
     <!-- 侧边导航按钮样式（极致微交互版） -->
-    <Style TargetType="RadioButton">
+    <Style TargetType="RadioButton" x:Key="NavRadioStyle">
         <Setter Property="Foreground" Value="#94A3B8"/> <!-- 默认未选中文字变灰，不抢戏 -->
         <Setter Property="FontSize" Value="15"/>
         <Setter Property="Margin" Value="15,5"/>
@@ -56,7 +56,7 @@
 
                         <!-- 3. 文字内容 -->
                         <Border Background="Transparent" Padding="20,12" Margin="10,0">
-                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Left" Margin="5,0,0,0"/>
                         </Border>
                     </Grid>
 
@@ -162,9 +162,11 @@
                         </ToggleButton>
 
                         <!-- 弹出列表 -->
+                        <!-- 滑动动画顺滑展开，垂直偏移 2 像素更透气 -->
                         <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom"
                                IsOpen="{TemplateBinding IsDropDownOpen}"
-                               PopupAnimation="Slide"> <!-- 滑动动画 -->
+                               PopupAnimation="Slide"
+                               VerticalOffset="2">
 
                             <!-- 背景框：大圆角、带悬浮阴影、半透明磨砂白 -->
                             <Border x:Name="dropDownBorder"
@@ -174,7 +176,7 @@
                                     BorderBrush="#E5E5EA"
                                     BorderThickness="1"
                                     MinWidth="{TemplateBinding ActualWidth}"
-                                    MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                    MaxHeight="300"> <!-- 限制下拉列表最高 300，超出自带滚动条 -->
                                 <Border.Effect>
                                     <!-- 悬浮阴影，让它飘在页面上 -->
                                     <DropShadowEffect Color="#000000" BlurRadius="15" ShadowDepth="3" Opacity="0.15"/>
@@ -258,8 +260,9 @@
                         <ScrollViewer x:Name="PART_ContentHost" Margin="2,0,0,0" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <!-- 鼠标悬停时边框加深一点点 -->
+                        <!-- 鼠标悬停时，背景稍微变白一点点 -->
                         <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="border" Property="Background" Value="#FFFFFF"/>
                             <Setter TargetName="border" Property="BorderBrush" Value="#CBD5E1"/>
                         </Trigger>
 
@@ -285,6 +288,17 @@
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <!-- 右键菜单 + 全选快捷键 -->
+        <Setter Property="ContextMenu">
+            <Setter.Value>
+                <ContextMenu>
+                    <MenuItem Command="ApplicationCommands.Cut" Header="剪切"/>
+                    <MenuItem Command="ApplicationCommands.Copy" Header="复制"/>
+                    <MenuItem Command="ApplicationCommands.Paste" Header="粘贴"/>
+                    <MenuItem Command="ApplicationCommands.SelectAll" Header="全选 (Ctrl+A)"/>
+                </ContextMenu>
             </Setter.Value>
         </Setter>
     </Style>
@@ -314,13 +328,8 @@
                             <Setter TargetName="bd" Property="Opacity" Value="0.9"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <!-- 按下时缩小，颜色变深 -->
-                            <Setter TargetName="bd" Property="Opacity" Value="0.8"/>
-                            <Setter TargetName="bd" Property="RenderTransform">
-                                <Setter.Value>
-                                    <ScaleTransform ScaleX="0.97" ScaleY="0.97"/>
-                                </Setter.Value>
-                            </Setter>
+                            <!-- 按下时纯变暗，不缩放不旋转 -->
+                            <Setter TargetName="bd" Property="Opacity" Value="0.7"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -344,13 +353,15 @@
                         <Border.RenderTransform>
                             <ScaleTransform ScaleX="1" ScaleY="1"/>
                         </Border.RenderTransform>
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" Margin="0,0,0,1"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="bd" Property="Opacity" Value="0.6"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="bd" Property="Opacity" Value="0.8"/>
+                            <!-- 按下时整体缩小到 96%，松开会弹回来 -->
                             <Setter TargetName="bd" Property="RenderTransform">
                                 <Setter.Value>
                                     <ScaleTransform ScaleX="0.96" ScaleY="0.96"/>
@@ -367,13 +378,13 @@
 
     <!-- 页面标题样式（Mac 风格） -->
     <Style TargetType="TextBlock" x:Key="PageTitle">
-        <Setter Property="FontSize" Value="28"/>
-        <Setter Property="FontWeight" Value="ExtraBold"/>
-        <Setter Property="Foreground" Value="#1C1C1E"/> <!-- 苹果黑 -->
-        <Setter Property="Margin" Value="0,0,0,25"/> <!-- 底部留白加大 -->
+        <Setter Property="FontSize" Value="30"/>
+        <Setter Property="FontWeight" Value="Black"/> <!-- 极其粗的字体 -->
+        <Setter Property="Foreground" Value="#1C1C1E"/>
+        <Setter Property="Margin" Value="0,0,0,25"/>
         <Setter Property="Effect">
             <Setter.Value>
-                <DropShadowEffect Color="#000000" BlurRadius="1" ShadowDepth="1" Opacity="0.08"/>
+                <DropShadowEffect Color="#000000" BlurRadius="4" ShadowDepth="2" Opacity="0.08"/>
             </Setter.Value>
         </Setter>
     </Style>
@@ -432,23 +443,14 @@
 
     <!-- 带有流光动画的进度条 -->
     <Style TargetType="ProgressBar">
-        <Setter Property="Background" Value="#E2E8F0"/> <!-- 底层灰轨 -->
         <Setter Property="Foreground" Value="{DynamicResource ThemePrimary}"/> <!-- 进度条主题色（跟随主题换肤） -->
         <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="Height" Value="10"/>
+        <Setter Property="Height" Value="8"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ProgressBar">
-                    <Grid>
-                        <!-- 背景轨道 -->
-                        <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="5"/>
-
-                        <!-- 进度条填充 -->
-                        <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="5" HorizontalAlignment="Left">
-                            <Border.Clip>
-                                <RectangleGeometry RadiusX="5" RadiusY="5"/>
-                            </Border.Clip>
-
+                    <Border Background="#E2E8F0" CornerRadius="4" ClipToBounds="True">
+                        <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left" CornerRadius="4">
                             <!-- 核心：流光亮条 -->
                             <Grid>
                                 <Grid.Background>
@@ -473,7 +475,7 @@
                                 </Grid.Triggers>
                             </Grid>
                         </Border>
-                    </Grid>
+                    </Border>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -481,4 +483,35 @@
 
     <!-- URL 转图片转换器（占位，实际图片由后台异步下载后手动赋值） -->
     <conv:UrlToImageConverter x:Key="UrlToImage"/>
+
+    <!-- 专供侧边栏折叠时使用的极简居中样式 -->
+    <Style TargetType="RadioButton" x:Key="MiniNavStyle" BasedOn="{StaticResource {x:Type RadioButton}}">
+        <!-- 【核心修复】强制光标变手型 -->
+        <Setter Property="Cursor" Value="Hand"/>
+        <!-- 去掉所有内边距，强制居中 -->
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="10,5"/>
+
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <!-- 【核心修复】把背景设为透明，确保整个 40x40 都可以点击 -->
+                    <Border x:Name="bd" Background="Transparent" CornerRadius="8" Width="40" Height="40" HorizontalAlignment="Center">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="#33FFFFFF"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="#3B82F6"/>
+                            <Setter Property="Foreground" Value="White"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>

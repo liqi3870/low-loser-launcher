@@ -64,33 +64,68 @@
         <!-- 3. 主界面布局（内层 Grid 负责左右分栏） -->
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="220"/>
+                <ColumnDefinition x:Name="NavColumn" Width="220"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
             <!-- ================= 左侧导航栏 ================= -->
-            <Border Grid.Column="0" Background="#D91E293B">
-                <StackPanel Margin="0,40,0,0">
+            <Border x:Name="NavBorder" Grid.Column="0" Background="#E61E293B" BorderBrush="#33FFFFFF" BorderThickness="0,0,1,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
 
-                    <!-- Logo/标题 -->
-                    <TextBlock Text="LLL 启动器" FontSize="24" FontWeight="Bold" Foreground="White"
-                               HorizontalAlignment="Center" Margin="0,0,0,40"/>
+                    <!-- 顶部：Logo 和 折叠按钮 -->
+                    <Grid Grid.Row="0" Margin="0,40,15,30">
+                        <TextBlock x:Name="LogoText" Text="LLL 启动器" FontSize="24" FontWeight="Bold" Foreground="White"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
 
-                    <!-- 导航按钮（GroupName 互斥，Checked 事件切换页面） -->
-                    <RadioButton x:Name="NavLaunch" Content="启动页" Tag="Launch" GroupName="NavGroup" IsChecked="True"/>
-                    <RadioButton x:Name="NavVersion" Content="版本管理" Tag="Version" GroupName="NavGroup"/>
-                    <RadioButton x:Name="NavJava" Content="Java 设置" Tag="Java" GroupName="NavGroup"/>
-                    <RadioButton x:Name="NavDownload" Content="下载页" Tag="Download" GroupName="NavGroup"/>
-                    <RadioButton x:Name="NavResource" Content="资源中心" Tag="Resource" GroupName="NavGroup"/>
-                    <RadioButton x:Name="NavTool" Content="实用工具" Tag="Tool" GroupName="NavGroup"/>
-                    <RadioButton x:Name="NavFortune" Content="没用功能" Tag="Fortune" GroupName="NavGroup"/>
-                    <RadioButton x:Name="NavStats" Content="战绩签到" Tag="Stats" GroupName="NavGroup"/>
-                    <RadioButton x:Name="NavSettings" Content="设置" Tag="Settings" GroupName="NavGroup"/>
+                        <!-- 折叠按钮 -->
+                        <Button x:Name="ToggleNavBtn" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Width="32" Height="32" BorderThickness="0"
+                                Cursor="Hand" Click="ToggleNavBtn_Click">
+                            <!-- 强制自定义模板，干掉系统默认的蓝色方框 -->
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <!-- 圆角背景，默认透明，悬停时变成微弱的半透明白 -->
+                                    <Border x:Name="btnBg" Background="Transparent" CornerRadius="8">
+                                        <!-- 放你的文字或图标（这里用你刚才选的字体图标） -->
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <!-- 鼠标悬停时，背景微微发亮 -->
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="btnBg" Property="Background" Value="#33FFFFFF"/>
+                                        </Trigger>
+                                        <!-- 鼠标按下时，颜色稍微变深 -->
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="btnBg" Property="Background" Value="#55FFFFFF"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <!-- 里面放你的图标或文字 -->
+                            <TextBlock x:Name="ToggleIcon" Text="&#xE76B;" FontFamily="Segoe MDL2 Assets"
+                                       Foreground="#94A3B8" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Button>
+                    </Grid>
 
-                    <!-- 关于按钮，拉开一点距离 -->
-                    <RadioButton x:Name="NavAbout" Content="关于" Tag="About" GroupName="NavGroup" Margin="15,50,15,5"/>
-
-                </StackPanel>
+                    <!-- 导航按钮区 -->
+                    <StackPanel Grid.Row="1" Margin="0,0,0,0">
+                        <RadioButton x:Name="NavLaunch" Content="🚀 启动页" Tag="Launch" GroupName="NavGroup" IsChecked="True" Style="{StaticResource NavRadioStyle}"/>
+                        <RadioButton x:Name="NavVersion" Content="📦 版本管理" Tag="Version" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"/>
+                        <RadioButton x:Name="NavJava" Content="☕ Java 设置" Tag="Java" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"/>
+                        <RadioButton x:Name="NavDownload" Content="📥 下载页" Tag="Download" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"/>
+                        <RadioButton x:Name="NavResource" Content="🛒 资源中心" Tag="Resource" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"/>
+                        <RadioButton x:Name="NavTool" Content="🔧 实用工具" Tag="Tool" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"/>
+                        <RadioButton x:Name="NavFortune" Content="🔮 没用功能" Tag="Fortune" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"/>
+                        <RadioButton x:Name="NavStats" Content="📊 战绩签到" Tag="Stats" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"/>
+                        <RadioButton x:Name="NavSettings" Content="⚙️ 设置" Tag="Settings" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"/>
+                        <!-- 关于按钮 -->
+                        <RadioButton x:Name="NavAbout" Content="ℹ️ 关于" Tag="About" GroupName="NavGroup" Margin="15,50,15,5" Style="{StaticResource NavRadioStyle}"/>
+                    </StackPanel>
+                </Grid>
             </Border>
 
             <!-- ================= 右侧内容区 ================= -->

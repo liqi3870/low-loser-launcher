@@ -1093,6 +1093,24 @@ namespace WpfJavaLauncher.Views
 
         #endregion
 
+        #region 输入框自动保存
+
+        private void UsernameBox_LostFocus(object sender, RoutedEventArgs e)
+        {
+            // 鼠标离开输入框时自动保存玩家名字
+            _ctx.Settings.Username = UsernameBox.Text;
+            SaveSettings();
+        }
+
+        private void MemoryBox_LostFocus(object sender, RoutedEventArgs e)
+        {
+            // 鼠标离开输入框时自动保存内存设置
+            _ctx.Settings.Memory = MemoryBox.Text;
+            SaveSettings();
+        }
+
+        #endregion
+
         #region 设置读写
 
         private string GetSettingsPath() => Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, "settings.json");

@@ -137,7 +137,8 @@
 
                     <!-- 极简圆点滑动条（完整模板重写） -->
                     <Slider x:Name="SplashDurationSlider" Grid.Column="0" Minimum="0" Maximum="6"
-                            TickFrequency="0.5" IsSnapToTickEnabled="True" Value="2.5"
+                            TickFrequency="0.1" IsSnapToTickEnabled="True" Value="2.5"
+                            IsMoveToPointEnabled="True"
                             VerticalAlignment="Center" Margin="0,0,10,0">
                         <Slider.Template>
                             <ControlTemplate TargetType="Slider">
