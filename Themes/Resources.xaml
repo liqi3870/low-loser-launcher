@@ -285,7 +285,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8"
+                    <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="10"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                             RenderTransformOrigin="0.5,0.5">
                         <Border.RenderTransform>
@@ -455,6 +455,50 @@
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="bd" Property="Background" Value="#3B82F6"/>
                             <Setter Property="Foreground" Value="White"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 全局超圆润 CheckBox 样式 -->
+    <Style TargetType="CheckBox">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Foreground" Value="#334155"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <StackPanel Orientation="Horizontal" Background="Transparent">
+                        <!-- 自定义的外边框 -->
+                        <Border x:Name="box" Width="20" Height="20" CornerRadius="6"
+                                Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1"
+                                VerticalAlignment="Center" Margin="0,0,8,0">
+
+                            <!-- 选中时的对勾图标 -->
+                            <Path x:Name="check" Data="M 3 8 L 7 12 L 14 3" Stroke="White"
+                                  StrokeThickness="2.5" Visibility="Collapsed"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+
+                        <!-- 文字内容 -->
+                        <ContentPresenter VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <ControlTemplate.Triggers>
+                        <!-- 鼠标悬停时边框变蓝 -->
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="box" Property="BorderBrush" Value="#3B82F6"/>
+                        </Trigger>
+
+                        <!-- 选中时，背景变蓝，对勾显示 -->
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="box" Property="Background" Value="#3B82F6"/>
+                            <Setter TargetName="box" Property="BorderBrush" Value="#3B82F6"/>
+                            <Setter TargetName="check" Property="Visibility" Value="Visible"/>
+                            <Setter Property="Foreground" Value="#1E293B"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
