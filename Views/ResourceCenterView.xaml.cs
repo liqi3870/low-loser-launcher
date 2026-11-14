@@ -8,6 +8,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
@@ -398,7 +401,10 @@ namespace WpfJavaLauncher.Views
                     Height = 450,
                     WindowStartupLocation = WindowStartupLocation.CenterOwner,
                     Owner = Window.GetWindow(this),
-                    ResizeMode = ResizeMode.NoResize
+                    ResizeMode = ResizeMode.NoResize,
+                    WindowStyle = WindowStyle.None, // 干掉系统边框
+                    AllowsTransparency = true,      // 允许透明
+                    Background = Brushes.Transparent // 背景透明
                 };
 
                 var grid = new Grid { Margin = new Thickness(15) };
@@ -417,16 +423,104 @@ namespace WpfJavaLauncher.Views
                 grid.Children.Add(listBox);
 
                 var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-                var okBtn = new Button { Content = "确认下载", Width = 100, Height = 30, Margin = new Thickness(0, 0, 10, 0), IsDefault = true };
-                var cancelBtn = new Button { Content = "取消", Width = 80, Height = 30, IsCancel = true };
+
+                // --- 定义圆角按钮模板 ---
+                var btnTemplate = new ControlTemplate(typeof(Button));
+                var border = new FrameworkElementFactory(typeof(Border));
+                border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+                border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+                border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+                border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
+                var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+                presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+                presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+                border.AppendChild(presenter);
+                btnTemplate.VisualTree = border;
+
+                // 确认下载按钮（主题蓝）
+                var okBtn = new Button
+                {
+                    Content = "确认下载",
+                    Width = 100,
+                    Height = 32,
+                    Margin = new Thickness(0, 0, 10, 0),
+                    IsDefault = true,
+                    Background = new SolidColorBrush(Color.FromRgb(37, 99, 235)),
+                    Foreground = Brushes.White,
+                    BorderThickness = new Thickness(0),
+                    Cursor = System.Windows.Input.Cursors.Hand,
+                    Template = btnTemplate
+                };
+
+                // 取消按钮（浅灰）
+                var cancelBtn = new Button
+                {
+                    Content = "取消",
+                    Width = 80,
+                    Height = 32,
+                    IsCancel = true,
+                    Background = new SolidColorBrush(Color.FromRgb(241, 245, 249)),
+                    Foreground = new SolidColorBrush(Color.FromRgb(71, 85, 105)),
+                    BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
+                    BorderThickness = new Thickness(1),
+                    Cursor = System.Windows.Input.Cursors.Hand,
+                    Template = btnTemplate
+                };
+
                 btnPanel.Children.Add(okBtn);
                 btnPanel.Children.Add(cancelBtn);
                 Grid.SetRow(btnPanel, 2);
                 grid.Children.Add(btnPanel);
-                versionDialog.Content = grid;
+
+                // 用 Border 包裹内容，实现大圆角和阴影
+                var mainBorder = new Border
+                {
+                    Background = Brushes.White,
+                    CornerRadius = new CornerRadius(12),
+                    Padding = new Thickness(5),
+                    Effect = new System.Windows.Media.Effects.DropShadowEffect
+                    {
+                        Color = Colors.Black,
+                        BlurRadius = 20,
+                        ShadowDepth = 2,
+                        Opacity = 0.15
+                    }
+                };
+                mainBorder.Child = grid;
+                versionDialog.Content = mainBorder;
+
+                // 允许按住弹窗空白处拖动
+                grid.MouseLeftButtonDown += (s, e) =>
+                {
+                    if (e.ButtonState == MouseButtonState.Pressed) versionDialog.DragMove();
+                };
 
                 ModrinthVersion? selectedVersion = null;
                 okBtn.Click += (s, ev) => { selectedVersion = listBox.SelectedItem as ModrinthVersion; versionDialog.Close(); };
+
+                // 【新增】弹窗中心放大动画（只缩放内部卡片 Border，不缩放 Window）
+                mainBorder.RenderTransformOrigin = new Point(0.5, 0.5);
+                mainBorder.RenderTransform = new System.Windows.Media.ScaleTransform(1, 1);
+                versionDialog.Loaded += (s, e) =>
+                {
+                    versionDialog.Opacity = 0;
+                    if (mainBorder.RenderTransform is System.Windows.Media.ScaleTransform scale)
+                    {
+                        scale.ScaleX = 0.9;
+                        scale.ScaleY = 0.9;
+
+                        var fadeIn = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200));
+                        versionDialog.BeginAnimation(Window.OpacityProperty, fadeIn);
+
+                        var zoomIn = new System.Windows.Media.Animation.DoubleAnimation(0.9, 1.0, TimeSpan.FromMilliseconds(200))
+                        {
+                            EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
+                        };
+                        scale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, zoomIn);
+                        scale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, zoomIn);
+                    }
+                };
+
                 versionDialog.ShowDialog();
 
                 if (selectedVersion == null) return; // 用户取消

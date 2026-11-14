@@ -64,7 +64,7 @@
         <!-- 6. 一键安装 NeoForge -->
         <Button x:Name="NeoForgeBtn" Content="一键半自动安装 NeoForge" Style="{StaticResource PrimaryButton}"
                 HorizontalAlignment="Stretch" Margin="0,0,0,15" Padding="10,10,10,10"
-                FontSize="14" Height="40" Background="#8B5CF6"/>
+                FontSize="14" Height="40" Background="#8B5CF6" Visibility="Collapsed"/>
 
         <!-- 7. 导入整合包 -->
         <Button x:Name="ImportModpackBtn" Content="导入整合包 (.mrpack ,.zip目前不支持)" Style="{StaticResource PrimaryButton}"

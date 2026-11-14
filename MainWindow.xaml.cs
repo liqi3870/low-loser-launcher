@@ -178,8 +178,16 @@ namespace WpfJavaLauncher
                         LogoText.Visibility = Visibility.Collapsed;
 
                         var miniStyle = (Style)FindResource("MiniNavStyle");
-                        NavLaunch.Content = "🚀"; NavVersion.Content = "📦"; NavJava.Content = "☕"; NavDownload.Content = "📥"; NavResource.Content = "🛒";
-                        NavTool.Content = "🔧"; NavFortune.Content = "🔮"; NavStats.Content = "📊"; NavSettings.Content = "⚙️"; NavAbout.Content = "ℹ️";
+                        NavLaunch.Content = new TextBlock { Text = "🚀", Foreground = Brushes.White };
+                        NavVersion.Content = new TextBlock { Text = "📦", Foreground = Brushes.White };
+                        NavJava.Content = new TextBlock { Text = "☕", Foreground = Brushes.White };
+                        NavDownload.Content = new TextBlock { Text = "📥", Foreground = Brushes.White };
+                        NavResource.Content = new TextBlock { Text = "🛒", Foreground = Brushes.White };
+                        NavTool.Content = new TextBlock { Text = "🔧", Foreground = Brushes.White };
+                        NavFortune.Content = new TextBlock { Text = "🔮", Foreground = Brushes.White };
+                        NavStats.Content = new TextBlock { Text = "📊", Foreground = Brushes.White };
+                        NavSettings.Content = new TextBlock { Text = "⚙️", Foreground = Brushes.White };
+                        NavAbout.Content = new TextBlock { Text = "ℹ️", Foreground = Brushes.White };
 
                         foreach (var btn in buttons)
                         {
@@ -210,8 +218,16 @@ namespace WpfJavaLauncher
                         LogoText.Visibility = Visibility.Visible;
 
                         var normalStyle = (Style)FindResource("NavRadioStyle");
-                        NavLaunch.Content = "🚀 启动页"; NavVersion.Content = "📦 版本管理"; NavJava.Content = "☕ Java 设置"; NavDownload.Content = "📥 下载页"; NavResource.Content = "🛒 资源中心";
-                        NavTool.Content = "🔧 实用工具"; NavFortune.Content = "🔮 没用功能"; NavStats.Content = "📊 战绩签到"; NavSettings.Content = "⚙️ 设置"; NavAbout.Content = "ℹ️ 关于";
+                        NavLaunch.Content = new TextBlock { Text = "🚀 启动页", Foreground = Brushes.White, FontWeight = FontWeights.Bold };
+                        NavVersion.Content = new TextBlock { Text = "📦 版本管理", Foreground = Brushes.White };
+                        NavJava.Content = new TextBlock { Text = "☕ Java 设置", Foreground = Brushes.White };
+                        NavDownload.Content = new TextBlock { Text = "📥 下载页", Foreground = Brushes.White };
+                        NavResource.Content = new TextBlock { Text = "🛒 资源中心", Foreground = Brushes.White };
+                        NavTool.Content = new TextBlock { Text = "🔧 实用工具", Foreground = Brushes.White };
+                        NavFortune.Content = new TextBlock { Text = "🔮 没用功能", Foreground = Brushes.White };
+                        NavStats.Content = new TextBlock { Text = "📊 战绩签到", Foreground = Brushes.White };
+                        NavSettings.Content = new TextBlock { Text = "⚙️ 设置", Foreground = Brushes.White };
+                        NavAbout.Content = new TextBlock { Text = "ℹ️ 关于", Foreground = Brushes.White };
 
                         foreach (var btn in buttons)
                         {
@@ -322,26 +338,28 @@ namespace WpfJavaLauncher
         {
             if (ContentArea.Content == targetPage) return;
 
-            // 1. 当前如果有页面，先滑出
+            // 1. 旧页面缩小淡出
             if (ContentArea.Content != null)
             {
                 if (Resources["PageSlideOut"] is Storyboard slideOut)
                 {
                     slideOut.Begin(ContentArea);
                 }
-                await Task.Delay(150); // 等旧页面滑出
+                await Task.Delay(200); // 等旧页面缩成一个小点并消失
             }
 
-            // 2. 切换内容
+            // 2. 替换新页面
             ContentArea.Content = targetPage;
 
-            // 3. 瞬间归位到右侧
-            if (ContentArea.RenderTransform is TranslateTransform transform)
+            // 3. 让新页面瞬间变为"稍小且透明"的状态
+            ContentArea.Opacity = 0;
+            if (ContentArea.RenderTransform is ScaleTransform transform)
             {
-                transform.X = 40;
+                transform.ScaleX = 0.96;
+                transform.ScaleY = 0.96;
             }
 
-            // 4. 新页面滑入
+            // 4. 新页面放大淡入
             if (Resources["PageSlideIn"] is Storyboard slideIn)
             {
                 slideIn.Begin(ContentArea);

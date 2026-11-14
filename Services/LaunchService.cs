@@ -336,33 +336,54 @@ namespace WpfJavaLauncher.Services
 
         private void PostProcessNeoForgeArgs(List<string> jvmArgs, LaunchContext ctx)
         {
-            if (ctx.Version.StartsWith("neoforge"))
+            if (!ctx.Version.StartsWith("neoforge")) return;
+
+            // 1. 从 libraries 里动态提取 log4j-api、log4j-core 和 log4j-slf4j2-impl 的版本
+            string log4jApiVersion = "";
+            string log4jCoreVersion = "";
+            string log4jSlf4jVersion = ""; // 新增：这个也经常版本对不上
+
+            foreach (var lib in ctx.VersionJson?.libraries ?? new List<LibraryInfo>())
             {
-                int pIndex = jvmArgs.IndexOf("-p");
-                if (pIndex != -1 && pIndex + 1 < jvmArgs.Count)
+                if (lib.name.StartsWith("org.apache.logging.log4j:log4j-api:"))
+                    log4jApiVersion = lib.name.Split(':')[2];
+                else if (lib.name.StartsWith("org.apache.logging.log4j:log4j-core:"))
+                    log4jCoreVersion = lib.name.Split(':')[2];
+                else if (lib.name.StartsWith("org.apache.logging.log4j:log4j-slf4j2-impl:"))
+                    log4jSlf4jVersion = lib.name.Split(':')[2];
+            }
+
+            // 2. 构造三个 jar 的本地绝对路径（统一用正斜杠，避免 Windows 路径解析问题）
+            string libBase = Path.Combine(ctx.MinecraftDir, "libraries", "org", "apache", "logging", "log4j").Replace("\\", "/");
+            string log4jApi = $"{libBase}/log4j-api/{log4jApiVersion}/log4j-api-{log4jApiVersion}.jar";
+            string log4jCore = $"{libBase}/log4j-core/{log4jCoreVersion}/log4j-core-{log4jCoreVersion}.jar";
+            string log4jSlf4j = $"{libBase}/log4j-slf4j2-impl/{log4jSlf4jVersion}/log4j-slf4j2-impl-{log4jSlf4jVersion}.jar";
+
+            // 3. 检查文件是否真的存在，不存在就跳过（防止塞入坏路径）
+            var requiredJars = new List<string>();
+            if (File.Exists(log4jApi)) requiredJars.Add(log4jApi);
+            if (File.Exists(log4jCore)) requiredJars.Add(log4jCore);
+            if (File.Exists(log4jSlf4j)) requiredJars.Add(log4jSlf4j);
+
+            if (requiredJars.Count == 0) return;
+
+            // 4. 找到 -p 参数，把 log4j 的 jar 塞到模块路径的最前面
+            int pIndex = jvmArgs.IndexOf("-p");
+            if (pIndex != -1 && pIndex + 1 < jvmArgs.Count)
+            {
+                string existingPath = jvmArgs[pIndex + 1];
+                string prefix = string.Join(";", requiredJars);
+                if (!existingPath.Contains("log4j-api"))
                 {
-                    // 从 libraries 里动态找 log4j-api 和 log4j-core 的版本号（不再写死 2.25.2）
-                    string log4jApiVersion = "";
-                    string log4jCoreVersion = "";
-                    foreach (var lib in ctx.VersionJson?.libraries ?? new List<LibraryInfo>())
-                    {
-                        if (lib.name.StartsWith("org.apache.logging.log4j:log4j-api:"))
-                            log4jApiVersion = lib.name.Split(':')[2];
-                        else if (lib.name.StartsWith("org.apache.logging.log4j:log4j-core:"))
-                            log4jCoreVersion = lib.name.Split(':')[2];
-                    }
-                    if (string.IsNullOrEmpty(log4jApiVersion) || string.IsNullOrEmpty(log4jCoreVersion))
-                        return; // 找不到 log4j，跳过后处理
-
-                    string log4jApi = Path.Combine(ctx.MinecraftDir, "libraries", "org", "apache", "logging", "log4j", "log4j-api", log4jApiVersion, $"log4j-api-{log4jApiVersion}.jar").Replace("\\", "/");
-                    string log4jCore = Path.Combine(ctx.MinecraftDir, "libraries", "org", "apache", "logging", "log4j", "log4j-core", log4jCoreVersion, $"log4j-core-{log4jCoreVersion}.jar").Replace("\\", "/");
-
-                    string existingPath = jvmArgs[pIndex + 1];
-                    if (!existingPath.Contains("log4j-api"))
-                    {
-                        jvmArgs[pIndex + 1] = $"{log4jApi};{log4jCore};{existingPath}";
-                    }
+                    jvmArgs[pIndex + 1] = $"{prefix};{existingPath}";
                 }
+            }
+            else
+            {
+                // 如果 JSON 里压根没有 -p，我们就手动加一个
+                string modulePath = string.Join(";", requiredJars);
+                jvmArgs.Insert(0, "-p");
+                jvmArgs.Insert(1, modulePath);
             }
         }
 

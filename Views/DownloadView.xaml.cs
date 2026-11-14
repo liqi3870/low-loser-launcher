@@ -372,7 +372,7 @@ namespace WpfJavaLauncher.Views
             var localVanilla = GetLocalVanillaVersions();
             if (localVanilla.Count == 0)
             {
-                MacMessageBox.Show("本地没有找到任何原版游戏，请先在下载页下载一个原版。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MacMessageBox.Show("本地没有找到任何原版游戏，请先在下载页下载一个原版。", "提示");
                 return null;
             }
 
@@ -382,48 +382,16 @@ namespace WpfJavaLauncher.Views
                 return localVanilla[0];
             }
 
-            var dialog = new Window
-            {
-                Title = title,
-                Width = 350,
-                Height = 180,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Owner = Window.GetWindow(this), // 修复：owner 用当前视图所在窗口，不再依赖 MainWindow
-                ResizeMode = ResizeMode.NoResize,
-                WindowStyle = WindowStyle.ToolWindow,
-                Topmost = true // 强制置顶，防止被主窗口挡住
-            };
-
-            var grid = new Grid { Margin = new Thickness(20) };
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-            var label = new TextBlock { Text = "请选择要基于哪个原版安装：", Margin = new Thickness(0, 0, 0, 10) };
-            Grid.SetRow(label, 0);
-            grid.Children.Add(label);
-
-            var combo = new ComboBox { ItemsSource = localVanilla, SelectedIndex = 0, Margin = new Thickness(0, 0, 0, 20) };
-            Grid.SetRow(combo, 1);
-            grid.Children.Add(combo);
-
-            var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            var okBtn = new Button { Content = "确定", Width = 70, Margin = new Thickness(0, 0, 10, 0), IsDefault = true };
-            var cancelBtn = new Button { Content = "取消", Width = 70, IsCancel = true };
-
-            string? selectedVersion = null;
-            okBtn.Click += (s, e) => { selectedVersion = combo.SelectedItem?.ToString(); dialog.Close(); };
-            cancelBtn.Click += (s, e) => { dialog.Close(); };
-
-            btnPanel.Children.Add(okBtn);
-            btnPanel.Children.Add(cancelBtn);
-            Grid.SetRow(btnPanel, 2);
-            grid.Children.Add(btnPanel);
-
-            dialog.Content = grid;
+            // 【核心修复】使用漂亮的 MacDialog 替代原生 Window
+            var dialog = new MacDialog(title, "请选择要基于哪个原版安装：", true, localVanilla);
+            dialog.Owner = Window.GetWindow(this);
             dialog.ShowDialog();
 
-            return selectedVersion;
+            if (dialog.Result && !string.IsNullOrEmpty(dialog.SelectedValue))
+            {
+                return dialog.SelectedValue;
+            }
+            return null;
         }
 
         #endregion
@@ -921,14 +889,32 @@ namespace WpfJavaLauncher.Views
                             string cSha1 = classifier.Value.TryGetProperty("sha1", out var cs) ? cs.GetString() ?? "" : "";
                             long cSize = classifier.Value.TryGetProperty("size", out var cz) ? cz.GetInt64() : 0;
 
-                            if (!string.IsNullOrEmpty(cUrl) && cUrl.Contains("maven.neoforged.net"))
+                            // 【核心修复 1】清理可能出问题的路径，强制转换成 Windows 标准的路径分隔符
+                            if (string.IsNullOrEmpty(cPath)) continue;
+                            cPath = cPath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+                            string localFilePath = Path.Combine(libsDir, cPath);
+
+                            // 【核心修复 2】智能重写 URL，不管 JSON 里写的是哪个废弃的 maven，统统换成 ForgeCDN
+                            if (!string.IsNullOrEmpty(cUrl))
                             {
-                                cUrl = cUrl.Replace("https://maven.neoforged.net", "https://neoforged.forgecdn.net");
+                                // 从路径中提取相对路径，例如：net/neoforged/neoform/1.21.1-20240808.144430/neoform-1.21.1-20240808.144430.txt
+                                // 我们利用这个相对路径去拼出绝对正确的 ForgeCDN 链接
+                                int idx = cUrl.IndexOf("net/neoforged/");
+                                if (idx != -1 && cUrl.EndsWith(".txt"))
+                                {
+                                    string relPath = cUrl.Substring(idx);
+                                    cUrl = $"https://neoforged.forgecdn.net/releases/{relPath}";
+                                }
+                                else if (cUrl.Contains("maven.neoforged.net"))
+                                {
+                                    cUrl = cUrl.Replace("https://maven.neoforged.net", "https://neoforged.forgecdn.net");
+                                }
                             }
 
-                            if (!string.IsNullOrEmpty(cUrl) && !string.IsNullOrEmpty(cPath))
+                            // 如果重写后，URL 还是空的，就跳过
+                            if (!string.IsNullOrEmpty(cUrl))
                             {
-                                downloadTasks.Add((cUrl, Path.Combine(libsDir, cPath.Replace('/', Path.DirectorySeparatorChar)), cSha1, cSize));
+                                downloadTasks.Add((cUrl, localFilePath, cSha1, cSize));
                             }
                         }
                     }
@@ -1296,7 +1282,6 @@ namespace WpfJavaLauncher.Views
                 else
                 {
                     string[] downloadMirrors = {
-                        $"https://maven.fastmirror.net/releases/net/neoforged/neoforge/{nfVersion}/neoforge-{nfVersion}-installer.jar",
                         $"https://neoforged.forgecdn.net/releases/net/neoforged/neoforge/{nfVersion}/neoforge-{nfVersion}-installer.jar",
                         $"https://maven.neoforged.net/releases/net/neoforged/neoforge/{nfVersion}/neoforge-{nfVersion}-installer.jar"
                     };
@@ -1323,11 +1308,12 @@ namespace WpfJavaLauncher.Views
                     return;
                 }
 
-                // 检查下载的 installer 文件是不是太小了（可能下载到了错误页面）
-                if (!File.Exists(installerJar) || new FileInfo(installerJar).Length < 1024 * 50) // 小于 50KB 肯定不是正确的安装器
+                // 【新增】强制校验安装器大小（防止下载到 404 页面或损坏的包）
+                if (!File.Exists(installerJar) || new FileInfo(installerJar).Length < 1024 * 50) // 小于 50KB 肯定是坏的
                 {
+                    AppendLog($"[错误] 安装器文件损坏或下载不完整，请检查网络后重试。\r\n");
+                    SetDownloadStatus("安装器无效，安装中止。");
                     try { File.Delete(installerJar); } catch { }
-                    SetDownloadStatus("安装器下载失败，可能下载到了错误页面，请重试。");
                     return;
                 }
 
@@ -1344,24 +1330,98 @@ namespace WpfJavaLauncher.Views
                 AppendLog("正在解析安装器并静默运行安装处理器...\r\n");
                 SetDownloadStatus("正在解析安装器...");
 
-                var (versionJsonPath, processors, processorLibs) = await ExtractAndPrepareInstaller(
-                    installerJar, minecraftDir, baseVersion, nfVersionName);
-
-                if (versionJsonPath != null && processors != null)
-                {
-                    await RunProcessors(processors, processorLibs, installerJar, minecraftDir, baseVersion, baseVersionJarPath);
-                    AppendLog("[OK] 安装处理器运行完毕。\r\n");
-                }
-
                 string finalJsonPath = Path.Combine(nfDir, $"{nfVersionName}.json");
-                if (File.Exists(versionJsonPath))
+
+                try
                 {
-                    File.Copy(versionJsonPath, finalJsonPath, true);
-                    AppendLog("[OK] 已生成官方的 NeoForge JSON 配置文件。\r\n");
+                    var (versionJsonPath, processors, processorLibs) = await ExtractAndPrepareInstaller(
+                        installerJar, minecraftDir, baseVersion, nfVersionName);
+
+                    // ==========================================
+                    // 【终极补全】暴力下载缺失的 neoform 映射文件
+                    // ==========================================
+                    string neoformVersion = "";
+                    try
+                    {
+                        // 从 NeoForge 的 version.json 里提取 neoform 的版本号（例如 1.21.1-20240808.144430）
+                        var vJson = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(versionJsonPath));
+                        foreach (var lib in vJson?["libraries"]?.AsArray() ?? new System.Text.Json.Nodes.JsonArray())
+                        {
+                            string libName = lib?["name"]?.ToString() ?? "";
+                            if (libName.StartsWith("net.neoforged:neoform:"))
+                            {
+                                neoformVersion = libName.Split(':')[2];
+                                break;
+                            }
+                        }
+                    }
+                    catch { }
+
+                    if (!string.IsNullOrEmpty(neoformVersion))
+                    {
+                        string txtFileName = $"neoform-{neoformVersion}.txt";
+                        string targetDir = Path.Combine(minecraftDir, "libraries", "net", "neoforged", "neoform", neoformVersion);
+                        string targetFilePath = Path.Combine(targetDir, txtFileName);
+
+                        // 检查文件是否存在（如果存在且大小 > 0，就跳过）
+                        if (!File.Exists(targetFilePath) || new FileInfo(targetFilePath).Length == 0)
+                        {
+                            AppendLog($"  [补全] 发现缺失映射文件 {txtFileName}，正在从官方源下载...\r\n");
+                            Directory.CreateDirectory(targetDir);
+
+                            string zipUrl = $"https://neoforged.forgecdn.net/releases/net/neoforged/neoform/{neoformVersion}/neoform-{neoformVersion}.zip";
+                            string tempZip = Path.Combine(Path.GetTempPath(), $"neoform_{Guid.NewGuid():N}.zip");
+
+                            try
+                            {
+                                // 1. 下载完整的 zip 包
+                                await _ctx.DownloadService.DownloadFileWithRetryAsync(zipUrl, tempZip);
+
+                                // 2. 从 zip 包里解压出我们需要的 txt 文件
+                                using var zip = System.IO.Compression.ZipFile.OpenRead(tempZip);
+                                var entry = zip.GetEntry(txtFileName);
+                                if (entry != null)
+                                {
+                                    entry.ExtractToFile(targetFilePath, true);
+                                    AppendLog($"  [补全] 成功提取映射文件 {txtFileName}\r\n");
+                                }
+                                else
+                                {
+                                    AppendLog($"  [补全失败] 在 zip 包中找不到 {txtFileName}\r\n");
+                                }
+
+                                // 清理临时文件
+                                File.Delete(tempZip);
+                            }
+                            catch (Exception ex)
+                            {
+                                AppendLog($"  [补全失败] 无法下载或解压 neoform 映射文件：{ex.Message}\r\n");
+                            }
+                        }
+                    }
+                    // ==========================================
+
+                    if (versionJsonPath != null && processors != null)
+                    {
+                        await RunProcessors(processors, processorLibs, installerJar, minecraftDir, baseVersion, baseVersionJarPath);
+                        AppendLog("[OK] 安装处理器运行完毕。\r\n");
+                    }
+
+                    if (File.Exists(versionJsonPath))
+                    {
+                        File.Copy(versionJsonPath, finalJsonPath, true);
+                        AppendLog("[OK] 已生成官方的 NeoForge JSON 配置文件。\r\n");
+                    }
+                    else
+                    {
+                        throw new Exception("安装器未生成 version.json，安装失败。");
+                    }
                 }
-                else
+                catch (Exception ex)
                 {
-                    throw new Exception("安装器未生成 version.json，安装失败。");
+                    AppendLog($"[致命错误] 安装器依赖下载不完整：{ex.Message}\r\n");
+                    AppendLog("请检查网络后重试，如果持续失败，请尝试切换下载源或挂载代理。\r\n");
+                    throw; // 让外层 catch 再处理一次
                 }
 
                 // 如果用户装的是自定义原版（比如 我的1.21.11），要手动改 inheritsFrom

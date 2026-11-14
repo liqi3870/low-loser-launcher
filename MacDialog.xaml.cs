@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace WpfJavaLauncher
 {
@@ -7,7 +11,9 @@ namespace WpfJavaLauncher
     {
         public bool Result { get; private set; } = false;
 
-        public MacDialog(string title, string message, bool isConfirm = false)
+        public string SelectedValue { get; private set; } = "";
+
+        public MacDialog(string title, string message, bool isConfirm = false, List<string>? options = null)
         {
             InitializeComponent();
             TitleText.Text = title;
@@ -18,13 +24,55 @@ namespace WpfJavaLauncher
                 CancelBtn.Visibility = Visibility.Visible; // 显示取消按钮
             }
 
+            // 【核心新增】如果传入了选项列表，就显示下拉框
+            if (options != null && options.Count > 0)
+            {
+                SelectionCombo.Visibility = Visibility.Visible;
+                SelectionCombo.ItemsSource = options;
+                SelectionCombo.SelectedIndex = 0;
+            }
+
             // 允许用户按 ESC 键关闭
             this.KeyDown += (s, e) => { if (e.Key == Key.Escape) { Result = false; this.Close(); } };
+
+            // ==========================================
+            // 【核心新增】模态弹窗中心放大动画（只缩放内部 Grid，不缩放 Window）
+            // ==========================================
+            this.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            this.Loaded += (s, e) =>
+            {
+                // 1. 窗口整体透明度稍低（为了配合淡入）
+                this.Opacity = 0;
+
+                // 2. 设置 RootGrid 的初始缩放状态
+                if (RootGrid.RenderTransform is ScaleTransform scale)
+                {
+                    scale.ScaleX = 0.9;
+                    scale.ScaleY = 0.9;
+
+                    // 淡入
+                    var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200));
+                    this.BeginAnimation(Window.OpacityProperty, fadeIn);
+
+                    // 放大
+                    var zoomIn = new DoubleAnimation(0.9, 1.0, TimeSpan.FromMilliseconds(200))
+                    {
+                        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                    };
+                    scale.BeginAnimation(ScaleTransform.ScaleXProperty, zoomIn);
+                    scale.BeginAnimation(ScaleTransform.ScaleYProperty, zoomIn);
+                }
+            };
         }
 
         private void OkBtn_Click(object sender, RoutedEventArgs e)
         {
             Result = true;
+            // 如果下拉框可见，记录当前选择的值
+            if (SelectionCombo.Visibility == Visibility.Visible)
+            {
+                SelectedValue = SelectionCombo.SelectedItem?.ToString() ?? "";
+            }
             this.Close();
         }
 

@@ -6,7 +6,10 @@
         ShowInTaskbar="False" ResizeMode="NoResize">
 
     <!-- 外层留白用来放阴影 -->
-    <Grid Margin="20">
+    <Grid x:Name="RootGrid" Margin="20" RenderTransformOrigin="0.5,0.5">
+        <Grid.RenderTransform>
+            <ScaleTransform ScaleX="1" ScaleY="1"/>
+        </Grid.RenderTransform>
         <!-- 磨砂白背景 + 大圆角 -->
         <Border Background="#F5FFFFFF" CornerRadius="14" MinWidth="380" MaxWidth="500">
             <Border.Effect>
@@ -27,9 +30,15 @@
                 </Border>
 
                 <!-- 内容区 -->
-                <TextBlock x:Name="MessageText" Grid.Row="1" Text="消息内容"
-                           FontSize="14" Foreground="#3A3A3C" TextWrapping="Wrap"
-                           LineHeight="22" Margin="20,10,20,25"/>
+                <StackPanel Grid.Row="1" Margin="20,10,20,25">
+                    <TextBlock x:Name="MessageText" Text="消息内容"
+                               FontSize="14" Foreground="#3A3A3C" TextWrapping="Wrap"
+                               LineHeight="22" Margin="0,0,0,15"/>
+
+                    <!-- 【新增】选择下拉框，默认隐藏 -->
+                    <ComboBox x:Name="SelectionCombo" Visibility="Collapsed" Height="38" FontSize="14"
+                              Background="#F2F2F7" BorderBrush="#D1D1D6" BorderThickness="1" Margin="0,5,0,0"/>
+                </StackPanel>
 
                 <!-- 底部按钮区 -->
                 <Grid Grid.Row="2" Margin="0,0,0,16">

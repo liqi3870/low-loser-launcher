@@ -387,11 +387,9 @@ namespace WpfJavaLauncher.Services
                     using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(token, _globalCts.Token);
 
                     int current = Interlocked.Increment(ref done);
-                    if (current % 10 == 0 || current == total)
-                    {
-                        _setProgress((int)((double)current / total * 100));
-                        _setStatus($"{label} {current}/{total}...");
-                    }
+                    // 每个文件都更新进度，确保进度条实时响应
+                    _setProgress((int)((double)current / total * 100));
+                    _setStatus($"{label} {current}/{total}...");
 
                     try
                     {

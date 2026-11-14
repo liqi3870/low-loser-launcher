@@ -4,6 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Input;
 
 namespace WpfJavaLauncher.Views
 {
@@ -98,21 +102,120 @@ namespace WpfJavaLauncher.Views
                 return;
             }
 
-            // 简单弹窗
-            var dialog = new Window { Title = "重命名版本", Width = 300, Height = 150, WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = Window.GetWindow(this) };
+            // 无边框圆角卡片弹窗（高度自适应内容，避免底部空白）
+            var dialog = new Window
+            {
+                Title = "重命名版本",
+                Width = 320,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = Window.GetWindow(this),
+                WindowStyle = WindowStyle.None, // 干掉系统标题栏
+                ResizeMode = ResizeMode.NoResize, // 禁止拉伸
+                SizeToContent = SizeToContent.Height, // 高度自适应内容，消除底部空白
+                AllowsTransparency = true, // 允许透明
+                Background = Brushes.Transparent // 背景透明
+            };
+            // 创建半透明圆角卡片背景
+            var cardBorder = new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(0xF5, 0xFF, 0xFF, 0xFF)), // 半透明白底
+                CornerRadius = new CornerRadius(14),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF)), // 半透明白边框
+                BorderThickness = new Thickness(1),
+                Effect = new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    Color = Color.FromRgb(0, 0, 0),
+                    BlurRadius = 25,
+                    ShadowDepth = 5,
+                    Opacity = 0.15
+                }
+            };
+            // 无边框窗口无法拖拽，给卡片加鼠标拖动支持
+            cardBorder.MouseLeftButtonDown += (s, e) =>
+            {
+                if (e.ButtonState == MouseButtonState.Pressed) dialog.DragMove();
+            };
             var stack = new StackPanel { Margin = new Thickness(15) };
             stack.Children.Add(new TextBlock { Text = "请输入新名字：", Margin = new Thickness(0, 0, 0, 10) });
             var textBox = new TextBox { Text = selected.VersionName, Height = 30, Padding = new Thickness(5) };
             stack.Children.Add(textBox);
             var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 15, 0, 0) };
-            var ok = new Button { Content = "确定", Width = 60, Margin = new Thickness(0, 0, 10, 0), IsDefault = true };
-            var cancel = new Button { Content = "取消", Width = 60, IsCancel = true };
+
+            // --- 定义圆角按钮模板 ---
+            var btnTemplate = new ControlTemplate(typeof(Button));
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6)); // 圆角 6
+            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
+
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            border.AppendChild(presenter);
+            btnTemplate.VisualTree = border;
+
+            // --- 确定按钮（主题蓝） ---
+            var ok = new Button
+            {
+                Content = "确定",
+                Width = 80,
+                Height = 32,
+                Margin = new Thickness(0, 0, 10, 0),
+                IsDefault = true,
+                Background = new SolidColorBrush(Color.FromRgb(37, 99, 235)), // 主题蓝
+                Foreground = Brushes.White,
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                Template = btnTemplate
+            };
+
+            // --- 取消按钮（浅灰） ---
+            var cancel = new Button
+            {
+                Content = "取消",
+                Width = 80,
+                Height = 32,
+                IsCancel = true,
+                Background = new SolidColorBrush(Color.FromRgb(241, 245, 249)), // 浅灰
+                Foreground = new SolidColorBrush(Color.FromRgb(71, 85, 105)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
+                BorderThickness = new Thickness(1),
+                Cursor = Cursors.Hand,
+                Template = btnTemplate
+            };
+
             btnPanel.Children.Add(ok); btnPanel.Children.Add(cancel);
             stack.Children.Add(btnPanel);
-            dialog.Content = stack;
+            cardBorder.Child = stack;
+            dialog.Content = cardBorder;
 
             string? newName = null;
             ok.Click += (s, ev) => { newName = textBox.Text.Trim(); dialog.Close(); };
+
+            // 【新增】弹窗中心放大动画（只缩放内部卡片，不缩放 Window）
+            cardBorder.RenderTransformOrigin = new Point(0.5, 0.5);
+            cardBorder.RenderTransform = new System.Windows.Media.ScaleTransform(1, 1);
+            dialog.Loaded += (s, e) =>
+            {
+                dialog.Opacity = 0;
+                if (cardBorder.RenderTransform is System.Windows.Media.ScaleTransform scale)
+                {
+                    scale.ScaleX = 0.9;
+                    scale.ScaleY = 0.9;
+
+                    var fadeIn = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200));
+                    dialog.BeginAnimation(Window.OpacityProperty, fadeIn);
+
+                    var zoomIn = new System.Windows.Media.Animation.DoubleAnimation(0.9, 1.0, TimeSpan.FromMilliseconds(200))
+                    {
+                        EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
+                    };
+                    scale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, zoomIn);
+                    scale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, zoomIn);
+                }
+            };
+
             dialog.ShowDialog();
 
             if (string.IsNullOrEmpty(newName) || newName == selected.VersionName) return;
@@ -193,13 +296,17 @@ namespace WpfJavaLauncher.Views
                 return;
             }
 
-            // 创建 Mod 管理窗口
+            // 创建 Mod 管理窗口（无边框圆角卡片）
             var dialog = new Window
             {
                 Title = $"Mod 管理器 - {selected.VersionName}",
                 Width = 650, Height = 550,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Owner = Window.GetWindow(this)
+                Owner = Window.GetWindow(this),
+                WindowStyle = WindowStyle.None, // 去掉系统边框
+                ResizeMode = ResizeMode.NoResize, // 禁止拉伸
+                AllowsTransparency = true, // 允许透明
+                Background = Brushes.Transparent // 背景透明
             };
 
             var grid = new Grid { Margin = new Thickness(15) };
@@ -224,8 +331,48 @@ namespace WpfJavaLauncher.Views
 
             // 底部操作栏
             var bottomPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
-            var openFolderBtn = new Button { Content = "打开文件夹", Width = 100, Height = 30, Margin = new Thickness(0, 0, 10, 0) };
-            var saveBtn = new Button { Content = "保存并应用", Width = 100, Height = 30, IsDefault = true, Background = System.Windows.Media.Brushes.DodgerBlue, Foreground = System.Windows.Media.Brushes.White };
+
+            // --- 定义圆角按钮模板 ---
+            var btnTemplate = new ControlTemplate(typeof(Button));
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            border.AppendChild(presenter);
+            btnTemplate.VisualTree = border;
+
+            // 打开文件夹按钮（次按钮）
+            var openFolderBtn = new Button
+            {
+                Content = "📂 打开文件夹",
+                Width = 120,
+                Height = 36,
+                Margin = new Thickness(0, 0, 10, 0),
+                Background = new SolidColorBrush(Color.FromRgb(241, 245, 249)),
+                Foreground = new SolidColorBrush(Color.FromRgb(71, 85, 105)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
+                BorderThickness = new Thickness(1),
+                Cursor = Cursors.Hand,
+                Template = btnTemplate
+            };
+
+            // 保存并应用按钮（主按钮）
+            var saveBtn = new Button
+            {
+                Content = "保存并应用",
+                Width = 120,
+                Height = 36,
+                IsDefault = true,
+                Background = new SolidColorBrush(Color.FromRgb(37, 99, 235)), // 主题蓝
+                Foreground = Brushes.White,
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                Template = btnTemplate
+            };
 
             openFolderBtn.Click += (s, ev) => System.Diagnostics.Process.Start("explorer.exe", modsDir);
             bottomPanel.Children.Add(openFolderBtn);
@@ -233,7 +380,22 @@ namespace WpfJavaLauncher.Views
             Grid.SetRow(bottomPanel, 2);
             grid.Children.Add(bottomPanel);
 
-            dialog.Content = grid;
+            // 用 Border 包裹整个内容，实现大圆角和阴影
+            var mainBorder = new Border
+            {
+                Background = Brushes.White,
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(5),
+                Effect = new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    Color = Colors.Black,
+                    BlurRadius = 20,
+                    ShadowDepth = 2,
+                    Opacity = 0.15
+                }
+            };
+            mainBorder.Child = grid;
+            dialog.Content = mainBorder;
 
             // 读取 Mod 列表
             var modItems = new List<ModItem>();
@@ -318,6 +480,35 @@ namespace WpfJavaLauncher.Views
                 catch (Exception ex)
                 {
                     MacMessageBox.Show($"应用失败，可能有文件被占用：\n{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            };
+
+            // 允许按住弹窗空白处拖动
+            grid.MouseLeftButtonDown += (s, ev) =>
+            {
+                if (ev.ButtonState == MouseButtonState.Pressed) dialog.DragMove();
+            };
+
+            // 【新增】弹窗中心放大动画（只缩放内部 Grid，不缩放 Window）
+            grid.RenderTransformOrigin = new Point(0.5, 0.5);
+            grid.RenderTransform = new System.Windows.Media.ScaleTransform(1, 1);
+            dialog.Loaded += (s, e) =>
+            {
+                dialog.Opacity = 0;
+                if (grid.RenderTransform is System.Windows.Media.ScaleTransform scale)
+                {
+                    scale.ScaleX = 0.9;
+                    scale.ScaleY = 0.9;
+
+                    var fadeIn = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200));
+                    dialog.BeginAnimation(Window.OpacityProperty, fadeIn);
+
+                    var zoomIn = new System.Windows.Media.Animation.DoubleAnimation(0.9, 1.0, TimeSpan.FromMilliseconds(200))
+                    {
+                        EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
+                    };
+                    scale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, zoomIn);
+                    scale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, zoomIn);
                 }
             };
 

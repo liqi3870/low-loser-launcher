@@ -4,106 +4,50 @@
 
     <!-- 卡片容器样式（毛玻璃 Frosted Glass） -->
     <Style TargetType="Border" x:Key="CardStyle">
-        <!-- 【核心】D9 = 约85%透明，减少白茫茫感，壁纸隐约透出 -->
+        <!-- 85% 半透明白，能透出壁纸，但不影响阅读 -->
         <Setter Property="Background" Value="#D9FFFFFF"/>
-        <!-- Mac 风格的大圆角 -->
-        <Setter Property="CornerRadius" Value="16"/>
+        <Setter Property="CornerRadius" Value="16"/> <!-- 更大的圆角 -->
         <Setter Property="Padding" Value="40,35"/>
         <Setter Property="Margin" Value="25"/>
-        <!-- 半透明白边框，营造玻璃边缘反光 -->
+        <!-- 边缘高光，模仿玻璃反光 -->
         <Setter Property="BorderBrush" Value="#66FFFFFF"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <!-- 阴影更大、更淡、几乎摸不到边界 -->
         <Setter Property="Effect">
             <Setter.Value>
-                <DropShadowEffect Color="#0F172A" BlurRadius="45" ShadowDepth="8" Direction="270" Opacity="0.06"/>
+                <!-- 巨大的模糊半径 + 极低的透明度 = 极其轻盈的悬浮感 -->
+                <DropShadowEffect Color="#000000" BlurRadius="40" ShadowDepth="5" Direction="270" Opacity="0.08"/>
             </Setter.Value>
         </Setter>
     </Style>
 
-    <!-- 侧边导航按钮样式（极致微交互版） -->
+    <!-- 侧边导航按钮样式 -->
     <Style TargetType="RadioButton" x:Key="NavRadioStyle">
-        <Setter Property="Foreground" Value="#94A3B8"/> <!-- 默认未选中文字变灰，不抢戏 -->
+        <!-- 【核心修复】默认状态文字为亮灰/纯白 -->
+        <Setter Property="Foreground" Value="White"/>
         <Setter Property="FontSize" Value="15"/>
         <Setter Property="Margin" Value="15,5"/>
         <Setter Property="Cursor" Value="Hand"/>
+
+        <!-- 强制内部的文本和图标继承颜色 -->
+        <Setter Property="TextElement.Foreground" Value="White" />
+
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <!-- 外层 Grid 负责整体缩放（按压反馈） -->
-                    <Grid x:Name="mainGrid" RenderTransformOrigin="0.5,0.5">
-                        <Grid.RenderTransform>
-                            <ScaleTransform ScaleX="1" ScaleY="1"/>
-                        </Grid.RenderTransform>
-
-                        <!-- 1. 底层的高亮胶囊背景 -->
-                        <Border x:Name="highlightBg"
-                                Background="#3B82F6"
-                                CornerRadius="10"
-                                Margin="10,0"
-                                Opacity="0">
-                            <Border.RenderTransform>
-                                <TranslateTransform X="-20"/> <!-- 初始位置往左偏 20 像素 -->
-                            </Border.RenderTransform>
-                        </Border>
-
-                        <!-- 2. 顶层的 Hover 悬浮层（轻轻一抹灰） -->
-                        <Border x:Name="hoverBg"
-                                Background="#1AFFFFFF"
-                                CornerRadius="10"
-                                Margin="10,0"
-                                Opacity="0"/>
-
-                        <!-- 3. 文字内容 -->
-                        <Border Background="Transparent" Padding="20,12" Margin="10,0">
-                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Left" Margin="5,0,0,0"/>
+                    <Grid>
+                        <Border x:Name="indicator" Width="4" HorizontalAlignment="Left" Background="Transparent" CornerRadius="2" Margin="0,10"/>
+                        <Border x:Name="bd" Background="Transparent" CornerRadius="8" Padding="15,12" Margin="5,0,0,0">
+                            <!-- 【核心修复】强制 ContentPresenter 继承前景色 -->
+                            <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
                         </Border>
                     </Grid>
-
                     <ControlTemplate.Triggers>
-                        <!-- 【微交互1】鼠标悬停：底层浮现浅灰，文字变亮 -->
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="hoverBg" Property="Opacity" Value="1"/>
-                            <Setter Property="Foreground" Value="#F8FAFC"/>
+                            <Setter TargetName="bd" Property="Background" Value="#33FFFFFF"/>
+                            <Setter Property="Foreground" Value="White"/>
                         </Trigger>
-
-                        <!-- 【微交互2】按下：整体微微缩小，像按在实体键上 -->
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="mainGrid" Property="RenderTransform">
-                                <Setter.Value>
-                                    <ScaleTransform ScaleX="0.96" ScaleY="0.96"/>
-                                </Setter.Value>
-                            </Setter>
-                        </Trigger>
-
-                        <!-- 【微交互3】选中状态：丝滑划入 + 变蓝 + 文字变白 -->
                         <Trigger Property="IsChecked" Value="True">
-                            <Trigger.EnterActions>
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <!-- 透明度渐变 -->
-                                        <DoubleAnimation Storyboard.TargetName="highlightBg" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.2"/>
-                                        <!-- X轴划入动画 -->
-                                        <DoubleAnimation Storyboard.TargetName="highlightBg" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="0" Duration="0:0:0.3">
-                                            <DoubleAnimation.EasingFunction>
-                                                <CubicEase EasingMode="EaseOut"/>
-                                            </DoubleAnimation.EasingFunction>
-                                        </DoubleAnimation>
-                                        <!-- 选中时隐藏 Hover 层，防止冲突 -->
-                                        <DoubleAnimation Storyboard.TargetName="hoverBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.1"/>
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </Trigger.EnterActions>
-
-                            <Trigger.ExitActions>
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="highlightBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2"/>
-                                        <DoubleAnimation Storyboard.TargetName="highlightBg" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="-20" Duration="0:0:0.2"/>
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </Trigger.ExitActions>
-
+                            <Setter TargetName="bd" Property="Background" Value="#3B82F6"/>
                             <Setter Property="Foreground" Value="White"/>
                             <Setter Property="FontWeight" Value="Bold"/>
                         </Trigger>
@@ -121,7 +65,7 @@
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Height" Value="40"/>
         <Setter Property="FontSize" Value="14"/>
-        <Setter Property="Foreground" Value="#1C1C1E"/>
+        <Setter Property="Foreground" Value="#111827"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -173,13 +117,13 @@
                                     Background="#F2FFFFFF"
                                     CornerRadius="8"
                                     Margin="0,5,0,0"
-                                    BorderBrush="#E5E5EA"
+                                    BorderBrush="#66FFFFFF"
                                     BorderThickness="1"
                                     MinWidth="{TemplateBinding ActualWidth}"
                                     MaxHeight="300"> <!-- 限制下拉列表最高 300，超出自带滚动条 -->
                                 <Border.Effect>
-                                    <!-- 悬浮阴影，让它飘在页面上 -->
-                                    <DropShadowEffect Color="#000000" BlurRadius="15" ShadowDepth="3" Opacity="0.15"/>
+                                    <!-- 悬浮阴影，让它像玻璃面板一样飘在页面上 -->
+                                    <DropShadowEffect Color="#000000" BlurRadius="20" ShadowDepth="4" Direction="270" Opacity="0.12"/>
                                 </Border.Effect>
 
                                 <ScrollViewer SnapsToDevicePixels="True">
@@ -239,44 +183,34 @@
         </Setter>
     </Style>
 
-    <!-- 统一输入框样式（Mac 风格） -->
+    <!-- 统一输入框样式（Mac 风格 · 苹果新装） -->
     <Style TargetType="TextBox">
+        <Setter Property="FontFamily" Value="Microsoft YaHei, Segoe UI"/>
+        <!-- 更饱满的内边距，高度 42 -->
         <Setter Property="Padding" Value="12,8"/>
-        <!-- 浅灰底色，略带透明 -->
-        <Setter Property="Background" Value="#CCF2F2F7"/>
-        <!-- 边框稍深，在白色卡片和亮色壁纸上都清晰可见 -->
-        <Setter Property="BorderBrush" Value="#94A3B8"/>
+        <Setter Property="Height" Value="42"/>
+        <Setter Property="Background" Value="#F2F2F7"/> <!-- 苹果标准的浅灰底 -->
+        <Setter Property="BorderBrush" Value="Transparent"/> <!-- 默认无边框 -->
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="MinHeight" Value="42"/>
         <Setter Property="FontSize" Value="14"/>
-        <Setter Property="Foreground" Value="#1C1C1E"/>
+        <Setter Property="Foreground" Value="#111827"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
                     <Border x:Name="border" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="8">
+                            CornerRadius="8"> <!-- 圆润的 8 像素角 -->
                         <ScrollViewer x:Name="PART_ContentHost" Margin="2,0,0,0" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <!-- 鼠标悬停时，背景稍微变白一点点 -->
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="border" Property="Background" Value="#FFFFFF"/>
-                            <Setter TargetName="border" Property="BorderBrush" Value="#CBD5E1"/>
-                        </Trigger>
-
-                        <!-- 【核心】聚焦时的呼吸感光晕 -->
+                        <!-- 聚焦时，白底 + 苹果蓝边框 + 微光 -->
                         <Trigger Property="IsFocused" Value="True">
-                            <!-- 1. 背景变纯白 -->
                             <Setter TargetName="border" Property="Background" Value="#FFFFFF"/>
-                            <!-- 2. 边框变主题蓝 -->
-                            <Setter TargetName="border" Property="BorderBrush" Value="#3B82F6"/>
-                            <!-- 3. 加上一圈极淡的蓝色光晕 -->
+                            <Setter TargetName="border" Property="BorderBrush" Value="#007AFF"/> <!-- 苹果蓝 -->
                             <Setter TargetName="border" Property="Effect">
                                 <Setter.Value>
-                                    <!-- Color 设为蓝色，ShadowDepth 设为 0 保证四周均匀发光，Opacity 0.25 保证不刺眼 -->
-                                    <DropShadowEffect Color="#3B82F6" BlurRadius="12" ShadowDepth="0" Opacity="0.25"/>
+                                    <DropShadowEffect Color="#007AFF" BlurRadius="8" ShadowDepth="0" Opacity="0.2"/>
                                 </Setter.Value>
                             </Setter>
                         </Trigger>
@@ -284,7 +218,7 @@
                         <!-- 只读状态（比如路径显示框） -->
                         <Trigger Property="IsReadOnly" Value="True">
                             <Setter TargetName="border" Property="Background" Value="#F1F5F9"/>
-                            <Setter Property="Foreground" Value="#64748B"/>
+                            <Setter Property="Foreground" Value="#8E8E93"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -304,8 +238,15 @@
     </Style>
 
     <!-- 主按钮（Mac 风格） -->
+    <!-- 主按钮（强制白字版） -->
     <Style TargetType="Button" x:Key="PrimaryButton">
         <Setter Property="Background" Value="{DynamicResource ThemePrimary}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <!-- 【核心修复】强行设定前景色为纯白 -->
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -313,37 +254,34 @@
                         <Border.RenderTransform>
                             <ScaleTransform ScaleX="1" ScaleY="1"/>
                         </Border.RenderTransform>
-                        <!-- 按钮的微弱阴影 -->
-                        <Border.Effect>
-                            <DropShadowEffect Color="#000000" BlurRadius="10" ShadowDepth="2" Direction="270" Opacity="0.1"/>
-                        </Border.Effect>
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <!-- 【核心修复】强制把白色的字推给里面的控件 -->
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="White"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="bd" Property="Opacity" Value="0.5"/>
+                            <Setter TargetName="bd" Property="Opacity" Value="0.6"/>
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <!-- 悬停时稍微亮一点 -->
-                            <Setter TargetName="bd" Property="Opacity" Value="0.9"/>
+                            <Setter TargetName="bd" Property="Opacity" Value="0.85"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <!-- 按下时纯变暗，不缩放不旋转 -->
-                            <Setter TargetName="bd" Property="Opacity" Value="0.7"/>
+                            <Setter TargetName="bd" Property="Opacity" Value="0.8"/>
+                            <Setter TargetName="bd" Property="RenderTransform">
+                                <Setter.Value>
+                                    <ScaleTransform ScaleX="0.96" ScaleY="0.96"/>
+                                </Setter.Value>
+                            </Setter>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
-        <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Foreground" Value="White"/>
-        <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="HorizontalContentAlignment" Value="Center"/>
     </Style>
 
     <!-- 次按钮（圆角描边，禁用时半透明） -->
     <Style TargetType="Button" x:Key="SecondaryButton">
+        <!-- 【核心修复】给次要按钮强制一个深灰字色 -->
+        <Setter Property="Foreground" Value="#475569"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -353,7 +291,7 @@
                         <Border.RenderTransform>
                             <ScaleTransform ScaleX="1" ScaleY="1"/>
                         </Border.RenderTransform>
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" Margin="0,0,0,1"/>
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" Margin="0,0,0,1" TextElement.Foreground="{TemplateBinding Foreground}"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsEnabled" Value="False">
@@ -376,23 +314,21 @@
         <Setter Property="HorizontalContentAlignment" Value="Center"/>
     </Style>
 
-    <!-- 页面标题样式（Mac 风格） -->
+    <!-- 页面标题样式 -->
     <Style TargetType="TextBlock" x:Key="PageTitle">
-        <Setter Property="FontSize" Value="30"/>
-        <Setter Property="FontWeight" Value="Black"/> <!-- 极其粗的字体 -->
-        <Setter Property="Foreground" Value="#1C1C1E"/>
-        <Setter Property="Margin" Value="0,0,0,25"/>
-        <Setter Property="Effect">
-            <Setter.Value>
-                <DropShadowEffect Color="#000000" BlurRadius="4" ShadowDepth="2" Opacity="0.08"/>
-            </Setter.Value>
-        </Setter>
+        <Setter Property="FontSize" Value="28"/>
+        <Setter Property="FontWeight" Value="Bold"/> <!-- 确保是粗体 -->
+        <Setter Property="Foreground" Value="#1F2937"/> <!-- 深黑灰 -->
+        <Setter Property="Margin" Value="0,0,0,20"/>
+        <Setter Property="FontFamily" Value="Microsoft YaHei, Segoe UI"/> <!-- 强制字体 -->
     </Style>
 
     <!-- 字段标签样式 -->
     <Style TargetType="TextBlock" x:Key="FieldLabel">
-        <Setter Property="Foreground" Value="#64748B"/>
-        <Setter Property="Margin" Value="0,0,0,5"/>
+        <Setter Property="Foreground" Value="#6B7280"/> <!-- 中灰 -->
+        <Setter Property="FontSize" Value="13"/> <!-- 稍微调小，显得精致 -->
+        <Setter Property="Margin" Value="0,0,0,6"/>
+        <Setter Property="FontFamily" Value="Microsoft YaHei, Segoe UI"/>
     </Style>
 
     <!-- 极简滚动条样式（专属 Key，哪里要用就套在哪里） -->
@@ -449,7 +385,15 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ProgressBar">
-                    <Border Background="#E2E8F0" CornerRadius="4" ClipToBounds="True">
+                    <Grid>
+                        <!-- 列定义：让 PART_Track 填满整个宽度，ActualWidth 才有正确值，PART_Indicator 宽度才能实时更新 -->
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <!-- PART_Track：WPF ProgressBar 内部依赖此元素计算 PART_Indicator 宽度，缺失或宽度为0会导致进度条不动 -->
+                        <Border x:Name="PART_Track" Background="#E2E8F0" CornerRadius="4"/>
+
+                        <!-- 进度条填充 -->
                         <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left" CornerRadius="4">
                             <!-- 核心：流光亮条 -->
                             <Grid>
@@ -475,7 +419,7 @@
                                 </Grid.Triggers>
                             </Grid>
                         </Border>
-                    </Border>
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -486,6 +430,9 @@
 
     <!-- 专供侧边栏折叠时使用的极简居中样式 -->
     <Style TargetType="RadioButton" x:Key="MiniNavStyle" BasedOn="{StaticResource {x:Type RadioButton}}">
+        <!-- 【核心修复】强制白色文字，折叠后 Emoji 也刷白 -->
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="TextElement.Foreground" Value="White"/>
         <!-- 【核心修复】强制光标变手型 -->
         <Setter Property="Cursor" Value="Hand"/>
         <!-- 去掉所有内边距，强制居中 -->

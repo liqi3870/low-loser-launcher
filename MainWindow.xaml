@@ -8,7 +8,7 @@
         WindowState="Maximized"
         Background="#F0F4F8"
         Visibility="Hidden"
-        FontFamily="Segoe UI, Microsoft YaHei, sans-serif">
+        FontFamily="Microsoft YaHei, Segoe UI, sans-serif">
 
     <Window.Resources>
         <ResourceDictionary>
@@ -16,24 +16,26 @@
                 <ResourceDictionary Source="/Themes/Resources.xaml"/>
             </ResourceDictionary.MergedDictionaries>
 
-            <!-- 页面滑入动画：从右侧 40 像素处滑入，同时淡入 -->
+            <!-- 新页面：放大 + 淡入 -->
             <Storyboard x:Key="PageSlideIn">
-                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.2"/>
-                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="40" To="0" Duration="0:0:0.25">
+                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.25"/>
+                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" From="0.96" To="1" Duration="0:0:0.3">
+                    <DoubleAnimation.EasingFunction>
+                        <CubicEase EasingMode="EaseOut"/>
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" From="0.96" To="1" Duration="0:0:0.3">
                     <DoubleAnimation.EasingFunction>
                         <CubicEase EasingMode="EaseOut"/>
                     </DoubleAnimation.EasingFunction>
                 </DoubleAnimation>
             </Storyboard>
 
-            <!-- 页面滑出动画：向左滑出 40 像素，同时淡出 -->
+            <!-- 旧页面：缩小 + 淡出 -->
             <Storyboard x:Key="PageSlideOut">
-                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0" Duration="0:0:0.15"/>
-                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="0" To="-40" Duration="0:0:0.15">
-                    <DoubleAnimation.EasingFunction>
-                        <CubicEase EasingMode="EaseIn"/>
-                    </DoubleAnimation.EasingFunction>
-                </DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0" Duration="0:0:0.2"/>
+                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" From="1" To="0.96" Duration="0:0:0.2"/>
+                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" From="1" To="0.96" Duration="0:0:0.2"/>
             </Storyboard>
         </ResourceDictionary>
     </Window.Resources>
@@ -111,20 +113,40 @@
                         </Button>
                     </Grid>
 
-                    <!-- 导航按钮区 -->
-                    <StackPanel Grid.Row="1" Margin="0,0,0,0">
-                        <RadioButton x:Name="NavLaunch" Content="🚀 启动页" Tag="Launch" GroupName="NavGroup" IsChecked="True" Style="{StaticResource NavRadioStyle}"/>
-                        <RadioButton x:Name="NavVersion" Content="📦 版本管理" Tag="Version" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"/>
-                        <RadioButton x:Name="NavJava" Content="☕ Java 设置" Tag="Java" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"/>
-                        <RadioButton x:Name="NavDownload" Content="📥 下载页" Tag="Download" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"/>
-                        <RadioButton x:Name="NavResource" Content="🛒 资源中心" Tag="Resource" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"/>
-                        <RadioButton x:Name="NavTool" Content="🔧 实用工具" Tag="Tool" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"/>
-                        <RadioButton x:Name="NavFortune" Content="🔮 没用功能" Tag="Fortune" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"/>
-                        <RadioButton x:Name="NavStats" Content="📊 战绩签到" Tag="Stats" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"/>
-                        <RadioButton x:Name="NavSettings" Content="⚙️ 设置" Tag="Settings" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}"/>
-                        <!-- 关于按钮 -->
-                        <RadioButton x:Name="NavAbout" Content="ℹ️ 关于" Tag="About" GroupName="NavGroup" Margin="15,50,15,5" Style="{StaticResource NavRadioStyle}"/>
-                    </StackPanel>
+                <!-- 导航按钮区 -->
+                <StackPanel Grid.Row="1" Margin="0,0,0,0">
+                    <RadioButton x:Name="NavLaunch" Tag="Launch" GroupName="NavGroup" IsChecked="True" Style="{StaticResource NavRadioStyle}">
+                        <TextBlock Text="🚀 启动页" Foreground="White" FontWeight="Bold" />
+                    </RadioButton>
+                    <RadioButton x:Name="NavVersion" Tag="Version" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}">
+                        <TextBlock Text="📦 版本管理" Foreground="White" />
+                    </RadioButton>
+                    <RadioButton x:Name="NavJava" Tag="Java" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}">
+                        <TextBlock Text="☕ Java 设置" Foreground="White" />
+                    </RadioButton>
+                    <RadioButton x:Name="NavDownload" Tag="Download" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}">
+                        <TextBlock Text="📥 下载页" Foreground="White" />
+                    </RadioButton>
+                    <RadioButton x:Name="NavResource" Tag="Resource" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}">
+                        <TextBlock Text="🛒 资源中心" Foreground="White" />
+                    </RadioButton>
+                    <RadioButton x:Name="NavTool" Tag="Tool" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}">
+                        <TextBlock Text="🔧 实用工具" Foreground="White" />
+                    </RadioButton>
+                    <RadioButton x:Name="NavFortune" Tag="Fortune" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}">
+                        <TextBlock Text="🔮 没用功能" Foreground="White" />
+                    </RadioButton>
+                    <RadioButton x:Name="NavStats" Tag="Stats" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}">
+                        <TextBlock Text="📊 战绩签到" Foreground="White" />
+                    </RadioButton>
+                    <RadioButton x:Name="NavSettings" Tag="Settings" GroupName="NavGroup" Style="{StaticResource NavRadioStyle}">
+                        <TextBlock Text="⚙️ 设置" Foreground="White" />
+                    </RadioButton>
+                    <!-- 关于按钮 -->
+                    <RadioButton x:Name="NavAbout" Tag="About" GroupName="NavGroup" Margin="15,50,15,5" Style="{StaticResource NavRadioStyle}">
+                        <TextBlock Text="ℹ️ 关于" Foreground="White" />
+                    </RadioButton>
+                </StackPanel>
                 </Grid>
             </Border>
 
@@ -135,9 +157,9 @@
                     <ScrollViewer.Resources>
                         <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}"/>
                     </ScrollViewer.Resources>
-                    <ContentControl x:Name="ContentArea">
+                    <ContentControl x:Name="ContentArea" RenderTransformOrigin="0.5,0.5"> <!-- 居中缩放 -->
                         <ContentControl.RenderTransform>
-                            <TranslateTransform X="0"/>
+                            <ScaleTransform ScaleX="1" ScaleY="1"/>
                         </ContentControl.RenderTransform>
                     </ContentControl>
                 </ScrollViewer>
