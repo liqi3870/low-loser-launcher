@@ -126,29 +126,6 @@ namespace WpfJavaLauncher.Views
             }
         }
 
-        // 【新增】一个专门用来找控件并赋值的辅助方法（自带重试）
-        private async void ApplyImageToUI(ModrinthProject mod, BitmapImage bitmap)
-        {
-            // 因为 ListBox 虚拟化，刚加载数据时，控件可能还没渲染出来。
-            // 我们最多等 5 次（每次 100 毫秒），总能等到它出来。
-            for (int i = 0; i < 5; i++)
-            {
-                var container = ResultListBox.ItemContainerGenerator.ContainerFromItem(mod) as ListBoxItem;
-                if (container != null)
-                {
-                    var img = FindVisualChild<Image>(container, "ModIcon");
-                    if (img != null)
-                    {
-                        img.Source = bitmap;
-                        return; // 找到了且塞进去了，直接结束
-                    }
-                }
-
-                // 如果没找到，说明 UI 还没渲染出来，等一下再试
-                await Task.Delay(100);
-            }
-        }
-
         private void TypeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             _currentType = (TypeCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "mod";
@@ -274,7 +251,7 @@ namespace WpfJavaLauncher.Views
                         // 1. 命中缓存
                         if (_imageCache.TryGetValue(mod.icon_url, out var cachedBitmap))
                         {
-                            Dispatcher.Invoke(() => ApplyImageToUI(mod, cachedBitmap));
+                            Dispatcher.Invoke(() => mod.CachedIcon = cachedBitmap);
                             return;
                         }
 
@@ -300,8 +277,8 @@ namespace WpfJavaLauncher.Views
                             // 写入缓存
                             _imageCache[mod.icon_url] = bitmap;
 
-                            // 2. 应用到 UI
-                            Dispatcher.Invoke(() => ApplyImageToUI(mod, bitmap));
+                            // 2. 赋值给模型，UI 自动刷新
+                            Dispatcher.Invoke(() => mod.CachedIcon = bitmap);
                         }
                         catch { }
                     });

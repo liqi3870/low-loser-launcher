@@ -15,99 +15,128 @@
             <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}"/>
         </ScrollViewer.Resources>
         <StackPanel Orientation="Vertical" VerticalAlignment="Top" Margin="0,0,15,0">
-        <!-- 标题 -->
-        <TextBlock Text="启动游戏" Style="{StaticResource PageTitle}"/>
+            <!-- 标题 -->
+            <TextBlock Text="启动游戏" Style="{StaticResource PageTitle}"/>
 
-        <!-- 版本下拉框 -->
-        <TextBlock Text="游戏版本" Style="{StaticResource FieldLabel}"/>
-        <ComboBox x:Name="LaunchVersionCombo" HorizontalAlignment="Stretch" Margin="0,0,0,15" FontSize="13"/>
+            <!-- 版本下拉框 -->
+            <TextBlock Text="游戏版本" Style="{StaticResource FieldLabel}"/>
+            <ComboBox ItemsSource="{Binding VersionList}" SelectedItem="{Binding Version}"
+                      HorizontalAlignment="Stretch" Margin="0,0,0,15" FontSize="13"/>
 
-        <!-- Java 下拉框 -->
-        <TextBlock Text="Java 环境" Style="{StaticResource FieldLabel}"/>
-        <ComboBox x:Name="LaunchCombo" HorizontalAlignment="Stretch" Margin="0,0,0,15" FontSize="13"/>
+            <!-- Java 下拉框 -->
+            <TextBlock Text="Java 环境" Style="{StaticResource FieldLabel}"/>
+            <ComboBox ItemsSource="{Binding JavaList}" SelectedItem="{Binding Java}"
+                      HorizontalAlignment="Stretch" Margin="0,0,0,15" FontSize="13"/>
 
-        <!-- 玩家名字 + 最大内存 (同行) -->
-        <Grid Margin="0,0,0,20">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="30"/>
-            </Grid.ColumnDefinitions>
+            <!-- 玩家名字 + 最大内存 (同行) -->
+            <Grid Margin="0,0,0,20">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                </Grid.ColumnDefinitions>
 
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="玩家名字" Style="{StaticResource FieldLabel}"/>
-                <TextBox x:Name="UsernameBox" Text="Player" LostFocus="UsernameBox_LostFocus"/>
-            </StackPanel>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="玩家名字" Style="{StaticResource FieldLabel}"/>
+                    <TextBox Text="{Binding Username, UpdateSourceTrigger=LostFocus}"/>
+                </StackPanel>
 
-            <StackPanel Grid.Column="1">
-                <TextBlock Text="最大内存 (GB)" Style="{StaticResource FieldLabel}"/>
-                <TextBox x:Name="MemoryBox" Text="4" LostFocus="MemoryBox_LostFocus"/>
-            </StackPanel>
-        </Grid>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="最大内存 (GB)" Style="{StaticResource FieldLabel}"/>
+                    <TextBox Text="{Binding Memory, UpdateSourceTrigger=LostFocus}"/>
+                </StackPanel>
+            </Grid>
 
-        <!-- 自定义 JVM 参数 -->
-        <TextBlock Text="自定义 JVM 参数 (可选，用空格分隔)" Style="{StaticResource FieldLabel}"/>
-        <TextBox x:Name="CustomJvmBox" Text="" FontSize="13" Margin="0,0,0,20"
-                 ToolTip="-XX:+UseG1GC -XX:+ParallelRefProcEnabled"/>
+            <!-- 自定义 JVM 参数 -->
+            <TextBlock Text="自定义 JVM 参数 (可选，用空格分隔)" Style="{StaticResource FieldLabel}"/>
+            <TextBox Text="{Binding CustomJvm}" FontSize="13" Margin="0,0,0,20"
+                     ToolTip="-XX:+UseG1GC -XX:+ParallelRefProcEnabled"/>
 
-        <!-- 游戏语言 -->
-        <TextBlock Text="游戏语言 (启动前自动应用)" Style="{StaticResource FieldLabel}"/>
-        <ComboBox x:Name="LanguageCombo" HorizontalAlignment="Stretch" Margin="0,0,0,20" FontSize="13">
-            <ComboBoxItem Content="简体中文 (zh_cn)" Tag="zh_cn" IsSelected="True"/>
-            <ComboBoxItem Content="English (en_us)" Tag="en_us"/>
-            <ComboBoxItem Content="繁體中文 (zh_tw)" Tag="zh_tw"/>
-            <ComboBoxItem Content="日本語 (ja_jp)" Tag="ja_jp"/>
-            <ComboBoxItem Content="한국어 (ko_kr)" Tag="ko_kr"/>
-        </ComboBox>
+            <!-- 游戏语言 -->
+            <TextBlock Text="游戏语言 (启动前自动应用)" Style="{StaticResource FieldLabel}"/>
+            <ComboBox HorizontalAlignment="Stretch" Margin="0,0,0,20" FontSize="13"
+                      SelectedValue="{Binding LanguageCode}" SelectedValuePath="Tag">
+                <ComboBoxItem Content="简体中文 (zh_cn)" Tag="zh_cn" IsSelected="True"/>
+                <ComboBoxItem Content="English (en_us)" Tag="en_us"/>
+                <ComboBoxItem Content="繁體中文 (zh_tw)" Tag="zh_tw"/>
+                <ComboBoxItem Content="日本語 (ja_jp)" Tag="ja_jp"/>
+                <ComboBoxItem Content="한국어 (ko_kr)" Tag="ko_kr"/>
+            </ComboBox>
 
-        <!-- 启动按钮 -->
-        <Button x:Name="StartBtn" Content="启动游戏" Style="{StaticResource PrimaryButton}"
-                Foreground="White"
-                HorizontalAlignment="Stretch" Margin="0,30,0,10" Padding="10,10,10,10"
-                FontSize="16" Height="48" Background="{DynamicResource ThemePrimary}"/>
+            <!-- 启动按钮 -->
+            <Button Content="{Binding StartButtonText}" Style="{StaticResource PrimaryButton}"
+                    Command="{Binding StartGameCommand}" IsEnabled="{Binding IsStartEnabled}"
+                    HorizontalAlignment="Stretch" Margin="0,30,0,10" Padding="10,10,10,10"
+                    FontSize="16" Height="48" Background="{DynamicResource ThemePrimary}"/>
 
-        <!-- 【新增】取消启动按钮 -->
-        <Button x:Name="CancelLaunchBtn" Content="🛑 取消启动" Style="{StaticResource PrimaryButton}"
-                HorizontalAlignment="Stretch" Margin="0,0,0,20" Padding="10,10,10,10"
-                FontSize="16" Height="48" Background="#DC2626" Visibility="Collapsed"/>
+            <!-- 取消启动按钮 -->
+            <Button Content="🛑 取消启动" Style="{StaticResource PrimaryButton}"
+                    Command="{Binding CancelLaunchCommand}"
+                    Visibility="{Binding CancelButtonVisibility}"
+                    HorizontalAlignment="Stretch" Margin="0,0,0,20" Padding="10,10,10,10"
+                    FontSize="16" Height="48" Background="#DC2626"/>
 
-        <!-- 日志标题与操作 -->
-        <Grid Margin="0,10,0,8">
-            <TextBlock Text="运行日志" FontWeight="Bold" FontSize="15" Foreground="#1E293B" VerticalAlignment="Center"/>
+            <!-- 日志标题与操作 -->
+            <Grid Margin="0,10,0,8">
+                <TextBlock Text="运行日志" FontWeight="Bold" FontSize="15" Foreground="#1E293B" VerticalAlignment="Center"/>
 
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button x:Name="ClearLogBtn" Content="🗑 清空" Background="Transparent" Foreground="#64748B" BorderThickness="0" FontSize="12" Cursor="Hand" Margin="0,0,10,0"/>
-                <Button x:Name="CollapseLogBtn" Content="⬆ 折叠" Background="Transparent" Foreground="#64748B" BorderThickness="0" FontSize="12" Cursor="Hand"/>
-            </StackPanel>
-        </Grid>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="🗑 清空" Command="{Binding ClearLogCommand}"
+                            Background="Transparent" Foreground="#64748B" BorderThickness="0" FontSize="12" Cursor="Hand" Margin="0,0,10,0"/>
+                    <Button Content="⬆ 折叠" Command="{Binding CollapseLogCommand}"
+                            Background="Transparent" Foreground="#64748B" BorderThickness="0" FontSize="12" Cursor="Hand"/>
+                </StackPanel>
+            </Grid>
 
-        <!-- 日志框 -->
-        <TextBox x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True"
-                 VerticalScrollBarVisibility="Auto" HorizontalAlignment="Stretch"
-                 Height="Auto" MinHeight="250" MaxHeight="500" FontFamily="Consolas" FontSize="13"
-                 Foreground="#334155"
-                 Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" Padding="10"/>
+            <!-- 日志框（折叠时收成 30px） -->
+            <TextBox IsReadOnly="True" AcceptsReturn="True"
+                     Text="{Binding Log, Mode=OneWay}"
+                     VerticalScrollBarVisibility="Auto" HorizontalAlignment="Stretch"
+                     FontFamily="Consolas" FontSize="13"
+                     Foreground="#334155"
+                     Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" Padding="10">
+                <TextBox.Style>
+                    <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsLogCollapsed}" Value="True">
+                                <Setter Property="Height" Value="30"/>
+                                <Setter Property="MinHeight" Value="0"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsLogCollapsed}" Value="False">
+                                <Setter Property="Height" Value="NaN"/>
+                                <Setter Property="MinHeight" Value="250"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBox.Style>
+            </TextBox>
 
-        <!-- 操作按钮 -->
-        <WrapPanel Margin="0,10,0,0">
-            <Button x:Name="CopyLogBtn" Content="复制报错日志发给 AI 排错" Style="{StaticResource SecondaryButton}"
-                    Padding="12,6,12,6" FontSize="13" Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Margin="0,0,10,0"/>
-            <!-- 搜索 Mod (已迁移到资源中心页面，隐藏) -->
-            <Button x:Name="SearchModsBtn" Content="搜索 Mod" Style="{StaticResource SecondaryButton}"
-                    Padding="12,6,12,6" FontSize="13" Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Margin="0,0,10,0" Visibility="Collapsed"/>
-            <!-- 打开游戏目录 -->
-            <Button x:Name="OpenGameDirBtn" Content="打开游戏目录" Style="{StaticResource SecondaryButton}"
-                    Padding="12,6,12,6" FontSize="13" Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Margin="0,0,10,0"/>
-            <!-- 光影文件夹 -->
-            <Button x:Name="OpenShaderDirBtn" Content="光影文件夹" Style="{StaticResource SecondaryButton}"
-                    Padding="12,6,12,6" FontSize="13" Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Margin="0,0,10,0"/>
-            <!-- 截图文件夹 -->
-            <Button x:Name="OpenScreenshotBtn" Content="📷 截图文件夹" Style="{StaticResource SecondaryButton}"
-                    Padding="12,6,12,6" FontSize="13" Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Margin="0,0,10,0"/>
-            <!-- 打开日志文件 -->
-            <Button x:Name="OpenLogBtn" Content="📄 打开日志文件" Style="{StaticResource SecondaryButton}"
-                    Padding="12,6,12,6" FontSize="13" Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1"/>
-        </WrapPanel>
+            <!-- 操作按钮 -->
+            <WrapPanel Margin="0,10,0,0">
+                <Button Content="复制报错日志发给 AI 排错" Style="{StaticResource SecondaryButton}"
+                        Command="{Binding CopyLogCommand}"
+                        Padding="12,6,12,6" FontSize="13" Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Margin="0,0,10,0"/>
+                <!-- 搜索 Mod（已迁移到资源中心页面，隐藏） -->
+                <Button Content="搜索 Mod" Style="{StaticResource SecondaryButton}"
+                        Command="{Binding SearchModsCommand}"
+                        Padding="12,6,12,6" FontSize="13" Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Margin="0,0,10,0" Visibility="Collapsed"/>
+                <!-- 打开游戏目录 -->
+                <Button Content="打开游戏目录" Style="{StaticResource SecondaryButton}"
+                        Command="{Binding OpenGameDirCommand}"
+                        Padding="12,6,12,6" FontSize="13" Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Margin="0,0,10,0"/>
+                <!-- 光影文件夹 -->
+                <Button Content="光影文件夹" Style="{StaticResource SecondaryButton}"
+                        Command="{Binding OpenShaderDirCommand}"
+                        Padding="12,6,12,6" FontSize="13" Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Margin="0,0,10,0"/>
+                <!-- 截图文件夹 -->
+                <Button Content="📷 截图文件夹" Style="{StaticResource SecondaryButton}"
+                        Command="{Binding OpenScreenshotCommand}"
+                        Padding="12,6,12,6" FontSize="13" Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Margin="0,0,10,0"/>
+                <!-- 打开日志文件 -->
+                <Button Content="📄 打开日志文件" Style="{StaticResource SecondaryButton}"
+                        Command="{Binding OpenLogCommand}"
+                        Padding="12,6,12,6" FontSize="13" Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1"/>
+            </WrapPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

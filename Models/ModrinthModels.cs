@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Text.Json.Serialization;
 
 namespace WpfJavaLauncher
@@ -30,7 +31,7 @@ namespace WpfJavaLauncher
     }
 
     // 单个 Mod 项目
-    public class ModrinthProject
+    public class ModrinthProject : INotifyPropertyChanged
     {
         public string project_id { get; set; } = "";
         public string title { get; set; } = "";
@@ -46,9 +47,23 @@ namespace WpfJavaLauncher
         public string server_side { get; set; } = "";
         public string license { get; set; } = "";
 
-        // 【新增】用来存放下载好的图片数据，UI 会自动绑定它
-        [System.Text.Json.Serialization.JsonIgnore]
-        public System.Windows.Media.Imaging.BitmapImage? CachedIcon { get; set; }
+        // 下载好的图片数据：赋值后自动通知 UI 刷新，无需手动 FindVisualChild 塞图
+        [JsonIgnore]
+        private System.Windows.Media.Imaging.BitmapImage? _cachedIcon;
+        public System.Windows.Media.Imaging.BitmapImage? CachedIcon
+        {
+            get => _cachedIcon;
+            set
+            {
+                if (_cachedIcon != value)
+                {
+                    _cachedIcon = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CachedIcon)));
+                }
+            }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
     }
 
     // Mod 版本下载链接响应

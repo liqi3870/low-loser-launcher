@@ -101,7 +101,9 @@ namespace WpfJavaLauncher
         public static void Show(string message, string title = "提示")
         {
             var window = new MacDialog(title, message, false);
-            if (Application.Current?.MainWindow != null) window.Owner = Application.Current.MainWindow;
+            // 只有主窗口已显示时才设 Owner，避免启动早期（窗口未 Show）时抛 InvalidOperationException
+            if (Application.Current?.MainWindow is { IsVisible: true } mw)
+                window.Owner = mw;
             window.ShowDialog();
         }
 

@@ -16,6 +16,11 @@ namespace WpfJavaLauncher
         public Services.CrashAnalyzer CrashAnalyzer { get; }
         public HttpClient HttpClient { get; }
 
+        // 重构新增服务
+        public Services.PathManager Paths { get; }
+        public Services.ConfigService Config { get; }
+        public Services.ModLoaderInstaller ModLoaderInstaller { get; }
+
         // 跨页共享状态
         public string SelectedJava { get; set; } = string.Empty;
         public bool IsLaunching { get; set; }
@@ -134,6 +139,17 @@ namespace WpfJavaLauncher
             LaunchService = new Services.LaunchService(msg => LogCallback(msg));
             JavaScanner = new Services.JavaScanner(msg => LogCallback(msg));
             CrashAnalyzer = new Services.CrashAnalyzer();
+
+            // 重构新增服务
+            Paths = new Services.PathManager();
+            Config = new Services.ConfigService(Paths);
+            ModLoaderInstaller = new Services.ModLoaderInstaller(HttpClient, Paths, DownloadService);
+            ModLoaderInstaller.Log = msg => LogCallback(msg);
+            ModLoaderInstaller.Progress = value => ProgressCallback(value);
+            ModLoaderInstaller.Status = status => StatusCallback(status);
+            ModLoaderInstaller.SelectedJavaProvider = () => SelectedJava;
+            ModLoaderInstaller.VersionsChanged += () => NotifyVersionsChanged();
+
             LoadSettings();
             LoadStats();
         }

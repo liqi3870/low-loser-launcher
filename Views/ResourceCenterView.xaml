@@ -202,10 +202,10 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
 
-                                 <!-- 图标 -->
-                                 <Image x:Name="ModIcon" Source="{Binding icon_url, Converter={StaticResource UrlToImage}}"
-                                        Width="48" Height="48" Grid.Column="0" Margin="0,0,15,0"
-                                        Stretch="UniformToFill" RenderTransformOrigin="0.5,0.5">
+                                  <!-- 图标 -->
+                                  <Image Source="{Binding CachedIcon}"
+                                         Width="48" Height="48" Grid.Column="0" Margin="0,0,15,0"
+                                         Stretch="UniformToFill" RenderTransformOrigin="0.5,0.5">
                                      <Image.RenderTransform>
                                          <ScaleTransform ScaleX="1" ScaleY="1"/>
                                      </Image.RenderTransform>
