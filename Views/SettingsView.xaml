@@ -116,29 +116,12 @@
                                                         <Thumb>
                                                             <Thumb.Template>
                                                                 <ControlTemplate TargetType="Thumb">
-                                                                    <Grid>
-                                                                        <!-- 白色圆形，带主题色边框 -->
-                                                                        <Ellipse Width="18" Height="18" Fill="White" Stroke="#3B82F6" StrokeThickness="2"/>
-                                                                        <!-- 鼠标悬停时，里面发光 -->
-                                                                        <Ellipse Width="18" Height="18" Fill="#3B82F6" Opacity="0">
-                                                                            <Ellipse.Triggers>
-                                                                                <EventTrigger RoutedEvent="MouseEnter">
-                                                                                    <BeginStoryboard>
-                                                                                        <Storyboard>
-                                                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0.2" Duration="0:0:0.1"/>
-                                                                                        </Storyboard>
-                                                                                    </BeginStoryboard>
-                                                                                </EventTrigger>
-                                                                                <EventTrigger RoutedEvent="MouseLeave">
-                                                                                    <BeginStoryboard>
-                                                                                        <Storyboard>
-                                                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.1"/>
-                                                                                        </Storyboard>
-                                                                                    </BeginStoryboard>
-                                                                                </EventTrigger>
-                                                                            </Ellipse.Triggers>
-                                                                        </Ellipse>
-                                                                    </Grid>
+                                                                    <!-- Mac 胶囊：纯白圆点，无边框，极弱阴影 -->
+                                                                    <Ellipse Width="16" Height="16" Fill="#FFFFFF">
+                                                                        <Ellipse.Effect>
+                                                                            <DropShadowEffect Color="#000000" BlurRadius="4" ShadowDepth="1" Opacity="0.2"/>
+                                                                        </Ellipse.Effect>
+                                                                    </Ellipse>
                                                                 </ControlTemplate>
                                                             </Thumb.Template>
                                                         </Thumb>

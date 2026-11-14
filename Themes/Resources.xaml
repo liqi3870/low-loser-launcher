@@ -190,8 +190,14 @@
         <Setter Property="Padding" Value="12,8"/>
         <Setter Property="Height" Value="42"/>
         <Setter Property="Background" Value="#F2F2F7"/> <!-- 苹果标准的浅灰底 -->
-        <Setter Property="BorderBrush" Value="Transparent"/> <!-- 默认无边框 -->
+        <Setter Property="BorderBrush" Value="#E2E8F0"/> <!-- 极浅灰，弱边框 -->
         <Setter Property="BorderThickness" Value="1"/>
+        <!-- 极弱阴影，代替生硬边框做分层 -->
+        <Setter Property="Effect">
+            <Setter.Value>
+                <DropShadowEffect Color="#000000" BlurRadius="4" ShadowDepth="1" Opacity="0.05"/>
+            </Setter.Value>
+        </Setter>
         <Setter Property="FontSize" Value="14"/>
         <Setter Property="Foreground" Value="#111827"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
