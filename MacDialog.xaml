@@ -29,8 +29,8 @@
                                Foreground="#1C1C1E" Margin="20,16,20,0"/>
                 </Border>
 
-                <!-- 内容区 -->
-                <StackPanel Grid.Row="1" Margin="20,10,20,25">
+                <!-- 内容区（可放消息，也可放自定义内容） -->
+                <StackPanel x:Name="ContentPanel" Grid.Row="1" Margin="20,10,20,25">
                     <TextBlock x:Name="MessageText" Text="消息内容"
                                FontSize="14" Foreground="#3A3A3C" TextWrapping="Wrap"
                                LineHeight="22" Margin="0,0,0,15"/>
@@ -38,6 +38,36 @@
                     <!-- 【新增】选择下拉框，默认隐藏 -->
                     <ComboBox x:Name="SelectionCombo" Visibility="Collapsed" Height="38" FontSize="14"
                               Background="#F2F2F7" BorderBrush="#D1D1D6" BorderThickness="1" Margin="0,5,0,0"/>
+
+                    <!-- 【新增】长列表选择器，默认隐藏，固定高度内部滚动 -->
+                    <ListBox x:Name="SelectionListBox" Visibility="Collapsed" Height="300" Margin="0,5,0,0" FontSize="14"
+                             BorderThickness="0" Background="Transparent"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Padding" Value="10,8"/>
+                                <Setter Property="Margin" Value="0,2"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="bd" Background="Transparent" CornerRadius="6">
+                                                <ContentPresenter Margin="{TemplateBinding Padding}"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="bd" Property="Background" Value="#E5E5EA"/>
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="bd" Property="Background" Value="#007AFF"/>
+                                                    <Setter Property="Foreground" Value="White"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                    </ListBox>
                 </StackPanel>
 
                 <!-- 底部按钮区 -->

@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Input;
 
 namespace WpfJavaLauncher.Views
@@ -102,121 +103,14 @@ namespace WpfJavaLauncher.Views
                 return;
             }
 
-            // 无边框圆角卡片弹窗（高度自适应内容，避免底部空白）
-            var dialog = new Window
-            {
-                Title = "重命名版本",
-                Width = 320,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Owner = Window.GetWindow(this),
-                WindowStyle = WindowStyle.None, // 干掉系统标题栏
-                ResizeMode = ResizeMode.NoResize, // 禁止拉伸
-                SizeToContent = SizeToContent.Height, // 高度自适应内容，消除底部空白
-                AllowsTransparency = true, // 允许透明
-                Background = Brushes.Transparent // 背景透明
-            };
-            // 创建半透明圆角卡片背景
-            var cardBorder = new Border
-            {
-                Background = new SolidColorBrush(Color.FromArgb(0xF5, 0xFF, 0xFF, 0xFF)), // 半透明白底
-                CornerRadius = new CornerRadius(14),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF)), // 半透明白边框
-                BorderThickness = new Thickness(1),
-                Effect = new System.Windows.Media.Effects.DropShadowEffect
-                {
-                    Color = Color.FromRgb(0, 0, 0),
-                    BlurRadius = 25,
-                    ShadowDepth = 5,
-                    Opacity = 0.15
-                }
-            };
-            // 无边框窗口无法拖拽，给卡片加鼠标拖动支持
-            cardBorder.MouseLeftButtonDown += (s, e) =>
-            {
-                if (e.ButtonState == MouseButtonState.Pressed) dialog.DragMove();
-            };
-            var stack = new StackPanel { Margin = new Thickness(15) };
-            stack.Children.Add(new TextBlock { Text = "请输入新名字：", Margin = new Thickness(0, 0, 0, 10) });
+            // Mac 风弹窗（复用 MacDialog 样式 + 缩放淡入动画）
+            var contentStack = new StackPanel();
+            contentStack.Children.Add(new TextBlock { Text = "请输入新名字：", Margin = new Thickness(0, 0, 0, 10) });
             var textBox = new TextBox { Text = selected.VersionName, Height = 30, Padding = new Thickness(5) };
-            stack.Children.Add(textBox);
-            var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 15, 0, 0) };
+            contentStack.Children.Add(textBox);
 
-            // --- 定义圆角按钮模板 ---
-            var btnTemplate = new ControlTemplate(typeof(Button));
-            var border = new FrameworkElementFactory(typeof(Border));
-            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6)); // 圆角 6
-            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
-            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
-
-            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-            presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-            border.AppendChild(presenter);
-            btnTemplate.VisualTree = border;
-
-            // --- 确定按钮（主题蓝） ---
-            var ok = new Button
-            {
-                Content = "确定",
-                Width = 80,
-                Height = 32,
-                Margin = new Thickness(0, 0, 10, 0),
-                IsDefault = true,
-                Background = new SolidColorBrush(Color.FromRgb(37, 99, 235)), // 主题蓝
-                Foreground = Brushes.White,
-                BorderThickness = new Thickness(0),
-                Cursor = Cursors.Hand,
-                Template = btnTemplate
-            };
-
-            // --- 取消按钮（浅灰） ---
-            var cancel = new Button
-            {
-                Content = "取消",
-                Width = 80,
-                Height = 32,
-                IsCancel = true,
-                Background = new SolidColorBrush(Color.FromRgb(241, 245, 249)), // 浅灰
-                Foreground = new SolidColorBrush(Color.FromRgb(71, 85, 105)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
-                BorderThickness = new Thickness(1),
-                Cursor = Cursors.Hand,
-                Template = btnTemplate
-            };
-
-            btnPanel.Children.Add(ok); btnPanel.Children.Add(cancel);
-            stack.Children.Add(btnPanel);
-            cardBorder.Child = stack;
-            dialog.Content = cardBorder;
-
-            string? newName = null;
-            ok.Click += (s, ev) => { newName = textBox.Text.Trim(); dialog.Close(); };
-
-            // 【新增】弹窗中心放大动画（只缩放内部卡片，不缩放 Window）
-            cardBorder.RenderTransformOrigin = new Point(0.5, 0.5);
-            cardBorder.RenderTransform = new System.Windows.Media.ScaleTransform(1, 1);
-            dialog.Loaded += (s, e) =>
-            {
-                dialog.Opacity = 0;
-                if (cardBorder.RenderTransform is System.Windows.Media.ScaleTransform scale)
-                {
-                    scale.ScaleX = 0.9;
-                    scale.ScaleY = 0.9;
-
-                    var fadeIn = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200));
-                    dialog.BeginAnimation(Window.OpacityProperty, fadeIn);
-
-                    var zoomIn = new System.Windows.Media.Animation.DoubleAnimation(0.9, 1.0, TimeSpan.FromMilliseconds(200))
-                    {
-                        EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
-                    };
-                    scale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, zoomIn);
-                    scale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, zoomIn);
-                }
-            };
-
-            dialog.ShowDialog();
+            var dlg = MacMessageBox.ShowCustom("重命名版本", contentStack);
+            string? newName = dlg.Result ? textBox.Text.Trim() : null;
 
             if (string.IsNullOrEmpty(newName) || newName == selected.VersionName) return;
             if (newName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
@@ -286,8 +180,7 @@ namespace WpfJavaLauncher.Views
 
             string minecraftDir = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
             string gameDir = Path.Combine(minecraftDir, "versions", selected.VersionName, "game");
-            if (!Directory.Exists(gameDir)) gameDir = minecraftDir; // 兼容未隔离的版本
-
+            if (!Directory.Exists(gameDir)) gameDir = minecraftDir;
             string modsDir = Path.Combine(gameDir, "mods");
 
             if (!Directory.Exists(modsDir))
@@ -296,162 +189,119 @@ namespace WpfJavaLauncher.Views
                 return;
             }
 
-            // 创建 Mod 管理窗口（无边框圆角卡片）
             var dialog = new Window
             {
                 Title = $"Mod 管理器 - {selected.VersionName}",
-                Width = 650, Height = 550,
+                Width = 550, Height = 500,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = Window.GetWindow(this),
-                WindowStyle = WindowStyle.None, // 去掉系统边框
-                ResizeMode = ResizeMode.NoResize, // 禁止拉伸
-                AllowsTransparency = true, // 允许透明
-                Background = Brushes.Transparent // 背景透明
+                WindowStyle = WindowStyle.None,
+                ResizeMode = ResizeMode.NoResize,
+                AllowsTransparency = true,
+                Background = Brushes.Transparent
             };
 
-            var grid = new Grid { Margin = new Thickness(15) };
+            var mainBorder = new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(0xF5, 0xFF, 0xFF, 0xFF)),
+                CornerRadius = new CornerRadius(14),
+                Effect = new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    Color = Colors.Black, BlurRadius = 25, ShadowDepth = 5, Opacity = 0.15
+                }
+            };
+
+            var grid = new Grid { Margin = new Thickness(25) };
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            // 顶部提示
-            var header = new TextBlock
+            var headerPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 15) };
+            headerPanel.Children.Add(new TextBlock { Text = $"Mod 管理器 - {selected.VersionName}", FontSize = 18, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(28, 28, 30)) });
+            headerPanel.Children.Add(new TextBlock { Text = "勾选 = 启用，取消勾选 = 禁用", Foreground = new SolidColorBrush(Color.FromRgb(142, 142, 147)), Margin = new Thickness(0, 5, 0, 0) });
+            Grid.SetRow(headerPanel, 0);
+            grid.Children.Add(headerPanel);
+
+            var listBorder = new Border { Background = Brushes.White, CornerRadius = new CornerRadius(8), BorderBrush = new SolidColorBrush(Color.FromRgb(229, 229, 234)), BorderThickness = new Thickness(1), Padding = new Thickness(5) };
+            var listBox = new ListBox
             {
-                Text = "勾选 = 启用，取消勾选 = 禁用（相当于修改后缀为 .disabled）",
-                Foreground = System.Windows.Media.Brushes.Gray,
-                Margin = new Thickness(0, 0, 0, 10)
+                BorderThickness = new Thickness(0),
+                Background = Brushes.Transparent
             };
-            Grid.SetRow(header, 0);
-            grid.Children.Add(header);
+            ScrollViewer.SetHorizontalScrollBarVisibility(listBox, ScrollBarVisibility.Disabled);
 
-            // 列表
-            var listBox = new ListBox { BorderThickness = new Thickness(0), Padding = new Thickness(5) };
-            Grid.SetRow(listBox, 1);
-            grid.Children.Add(listBox);
+            // 【核心增强】Mac 风格的 ListBoxItem（悬停变灰，选中变蓝，带弹性缩放）
+            var listBoxItemStyle = new Style(typeof(ListBoxItem));
+            listBoxItemStyle.Setters.Add(new Setter(ListBoxItem.MarginProperty, new Thickness(0, 2, 0, 2)));
+            listBoxItemStyle.Setters.Add(new Setter(ListBoxItem.CursorProperty, Cursors.Hand));
+            listBoxItemStyle.Setters.Add(new Setter(ListBoxItem.RenderTransformOriginProperty, new Point(0.5, 0.5)));
+            listBoxItemStyle.Setters.Add(new Setter(ListBoxItem.RenderTransformProperty, new ScaleTransform(1, 1)));
+            listBoxItemStyle.Setters.Add(new Setter(ListBoxItem.TemplateProperty, CreateListItemTemplate()));
+            listBox.ItemContainerStyle = listBoxItemStyle;
 
-            // 底部操作栏
-            var bottomPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+            listBorder.Child = listBox;
+            Grid.SetRow(listBorder, 1);
+            grid.Children.Add(listBorder);
 
-            // --- 定义圆角按钮模板 ---
-            var btnTemplate = new ControlTemplate(typeof(Button));
-            var border = new FrameworkElementFactory(typeof(Border));
-            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
-            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
-            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
-            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
-            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-            presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-            border.AppendChild(presenter);
-            btnTemplate.VisualTree = border;
+            var bottomPanel = new Grid { Margin = new Thickness(0, 20, 0, 0) };
+            bottomPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            bottomPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            // 打开文件夹按钮（次按钮）
+            // 左侧：次要按钮（打开文件夹）
             var openFolderBtn = new Button
             {
-                Content = "📂 打开文件夹",
-                Width = 120,
-                Height = 36,
-                Margin = new Thickness(0, 0, 10, 0),
-                Background = new SolidColorBrush(Color.FromRgb(241, 245, 249)),
+                Content = "📂 打开文件夹", Height = 36, Padding = new Thickness(15, 0, 15, 0),
+                Background = new SolidColorBrush(Color.FromRgb(242, 242, 247)),
                 Foreground = new SolidColorBrush(Color.FromRgb(71, 85, 105)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
-                BorderThickness = new Thickness(1),
-                Cursor = Cursors.Hand,
-                Template = btnTemplate
+                BorderThickness = new Thickness(0), Cursor = Cursors.Hand
             };
+            openFolderBtn.Template = CreateMacButtonTemplate();
 
-            // 保存并应用按钮（主按钮）
-            var saveBtn = new Button
-            {
-                Content = "保存并应用",
-                Width = 120,
-                Height = 36,
-                IsDefault = true,
-                Background = new SolidColorBrush(Color.FromRgb(37, 99, 235)), // 主题蓝
-                Foreground = Brushes.White,
-                BorderThickness = new Thickness(0),
-                Cursor = Cursors.Hand,
-                Template = btnTemplate
-            };
+            // 右侧：取消 + 保存
+            var rightBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            var cancelBtn = new Button { Content = "取消", Width = 80, Height = 36, Margin = new Thickness(0, 0, 10, 0), Background = new SolidColorBrush(Color.FromRgb(229, 229, 234)), Foreground = new SolidColorBrush(Color.FromRgb(28, 28, 30)), BorderThickness = new Thickness(0), Cursor = Cursors.Hand };
+            var saveBtn = new Button { Content = "保存并应用", Width = 100, Height = 36, Background = new SolidColorBrush(Color.FromRgb(0, 122, 255)), Foreground = Brushes.White, BorderThickness = new Thickness(0), Cursor = Cursors.Hand };
 
-            openFolderBtn.Click += (s, ev) => System.Diagnostics.Process.Start("explorer.exe", modsDir);
+            cancelBtn.Template = CreateMacButtonTemplate();
+            saveBtn.Template = CreateMacButtonTemplate();
+
+            rightBtns.Children.Add(cancelBtn);
+            rightBtns.Children.Add(saveBtn);
+            Grid.SetColumn(rightBtns, 1);
+
             bottomPanel.Children.Add(openFolderBtn);
-            bottomPanel.Children.Add(saveBtn);
+            bottomPanel.Children.Add(rightBtns);
             Grid.SetRow(bottomPanel, 2);
             grid.Children.Add(bottomPanel);
 
-            // 用 Border 包裹整个内容，实现大圆角和阴影
-            var mainBorder = new Border
-            {
-                Background = Brushes.White,
-                CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(5),
-                Effect = new System.Windows.Media.Effects.DropShadowEffect
-                {
-                    Color = Colors.Black,
-                    BlurRadius = 20,
-                    ShadowDepth = 2,
-                    Opacity = 0.15
-                }
-            };
             mainBorder.Child = grid;
             dialog.Content = mainBorder;
 
-            // 读取 Mod 列表
+            // 加载数据
             var modItems = new List<ModItem>();
-
-            foreach (var file in Directory.GetFiles(modsDir, "*.jar"))
-            {
-                modItems.Add(new ModItem
-                {
-                    FilePath = file,
-                    IsEnabled = true,
-                    DisplayName = GetModDisplayName(file)
-                });
-            }
-
-            foreach (var file in Directory.GetFiles(modsDir, "*.jar.disabled"))
-            {
-                modItems.Add(new ModItem
-                {
-                    FilePath = file,
-                    IsEnabled = false,
-                    DisplayName = GetModDisplayName(file)
-                });
-            }
-
-            // 排序：启用的排在前面，同状态按名字排
+            foreach (var file in Directory.GetFiles(modsDir, "*.jar")) modItems.Add(new ModItem { FilePath = file, IsEnabled = true, DisplayName = GetModDisplayName(file) });
+            foreach (var file in Directory.GetFiles(modsDir, "*.jar.disabled")) modItems.Add(new ModItem { FilePath = file, IsEnabled = false, DisplayName = GetModDisplayName(file) });
             modItems = modItems.OrderByDescending(m => m.IsEnabled).ThenBy(m => m.DisplayName).ToList();
 
             foreach (var item in modItems)
             {
                 var checkBox = new CheckBox
                 {
-                    Content = item.DisplayName,
-                    IsChecked = item.IsEnabled,
-                    Tag = item,
-                    FontSize = 14,
-                    Margin = new Thickness(5, 8, 5, 8),
-                    Cursor = System.Windows.Input.Cursors.Hand
+                    Content = item.DisplayName, IsChecked = item.IsEnabled, Tag = item, FontSize = 14,
+                    Margin = new Thickness(5, 8, 5, 8), Cursor = Cursors.Hand
                 };
-
-                checkBox.Checked += (s, ev) => { checkBox.Foreground = System.Windows.Media.Brushes.Black; };
-                checkBox.Unchecked += (s, ev) => { checkBox.Foreground = System.Windows.Media.Brushes.Gray; };
-
-                if (!item.IsEnabled)
-                {
-                    checkBox.Foreground = System.Windows.Media.Brushes.Gray;
-                }
-
+                checkBox.Checked += (s, ev) => { checkBox.Foreground = Brushes.Black; };
+                checkBox.Unchecked += (s, ev) => { checkBox.Foreground = Brushes.Gray; };
+                if (!item.IsEnabled) checkBox.Foreground = Brushes.Gray;
                 listBox.Items.Add(checkBox);
             }
 
             if (listBox.Items.Count == 0)
-            {
-                listBox.Items.Add(new TextBlock { Text = "当前没有任何 Mod", Foreground = System.Windows.Media.Brushes.Gray, Margin = new Thickness(10) });
-            }
+                listBox.Items.Add(new TextBlock { Text = "当前没有任何 Mod", Foreground = Brushes.Gray, Margin = new Thickness(10), HorizontalAlignment = HorizontalAlignment.Center });
 
-            // 保存应用
+            // 事件绑定
+            openFolderBtn.Click += (s, ev) => System.Diagnostics.Process.Start("explorer.exe", modsDir);
+            cancelBtn.Click += (s, ev) => { dialog.Visibility = Visibility.Collapsed; Window.GetWindow(this)?.Activate(); dialog.Close(); };
             saveBtn.Click += (s, ev) =>
             {
                 try
@@ -460,59 +310,94 @@ namespace WpfJavaLauncher.Views
                     {
                         var item = (ModItem)cb.Tag;
                         bool shouldBeEnabled = cb.IsChecked == true;
-
                         if (shouldBeEnabled && !item.IsEnabled)
-                        {
-                            // 启用：去后缀
-                            string newPath = item.FilePath.Substring(0, item.FilePath.Length - ".disabled".Length);
-                            File.Move(item.FilePath, newPath);
-                        }
+                            File.Move(item.FilePath, item.FilePath.Substring(0, item.FilePath.Length - ".disabled".Length));
                         else if (!shouldBeEnabled && item.IsEnabled)
-                        {
-                            // 禁用：加后缀
                             File.Move(item.FilePath, item.FilePath + ".disabled");
-                        }
                     }
-
                     MacMessageBox.Show("Mod 状态已更新！", "成功");
+                    dialog.Visibility = Visibility.Collapsed;
+                    Window.GetWindow(this)?.Activate();
                     dialog.Close();
                 }
-                catch (Exception ex)
-                {
-                    MacMessageBox.Show($"应用失败，可能有文件被占用：\n{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
+                catch (Exception ex) { MacMessageBox.Show($"应用失败：\n{ex.Message}", "错误"); }
             };
 
-            // 允许按住弹窗空白处拖动
-            grid.MouseLeftButtonDown += (s, ev) =>
-            {
-                if (ev.ButtonState == MouseButtonState.Pressed) dialog.DragMove();
-            };
+            grid.MouseLeftButtonDown += (s, ev) => { if (ev.ButtonState == MouseButtonState.Pressed) dialog.DragMove(); };
 
-            // 【新增】弹窗中心放大动画（只缩放内部 Grid，不缩放 Window）
-            grid.RenderTransformOrigin = new Point(0.5, 0.5);
-            grid.RenderTransform = new System.Windows.Media.ScaleTransform(1, 1);
+            // 弹窗入场动画
+            mainBorder.RenderTransformOrigin = new Point(0.5, 0.5);
+            mainBorder.RenderTransform = new ScaleTransform(1, 1);
             dialog.Loaded += (s, e) =>
             {
                 dialog.Opacity = 0;
-                if (grid.RenderTransform is System.Windows.Media.ScaleTransform scale)
+                if (mainBorder.RenderTransform is ScaleTransform scale)
                 {
-                    scale.ScaleX = 0.9;
-                    scale.ScaleY = 0.9;
-
-                    var fadeIn = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200));
-                    dialog.BeginAnimation(Window.OpacityProperty, fadeIn);
-
-                    var zoomIn = new System.Windows.Media.Animation.DoubleAnimation(0.9, 1.0, TimeSpan.FromMilliseconds(200))
-                    {
-                        EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
-                    };
-                    scale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, zoomIn);
-                    scale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, zoomIn);
+                    scale.ScaleX = 0.9; scale.ScaleY = 0.9;
+                    dialog.BeginAnimation(Window.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)));
+                    var zoomIn = new DoubleAnimation(0.9, 1.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+                    scale.BeginAnimation(ScaleTransform.ScaleXProperty, zoomIn);
+                    scale.BeginAnimation(ScaleTransform.ScaleYProperty, zoomIn);
                 }
             };
 
             dialog.ShowDialog();
+        }
+
+        // 辅助方法：生成带有"按下缩放到 0.96"动画的 Mac 按钮模板
+        private ControlTemplate CreateMacButtonTemplate()
+        {
+            var template = new ControlTemplate(typeof(Button));
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.Name = "bd";
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+            border.SetValue(Border.RenderTransformOriginProperty, new Point(0.5, 0.5));
+            border.SetValue(Border.RenderTransformProperty, new ScaleTransform(1, 1));
+
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+            border.AppendChild(presenter);
+            template.VisualTree = border;
+
+            // 悬停变暗
+            var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hoverTrigger.Setters.Add(new Setter(Border.OpacityProperty, 0.9, "bd"));
+            template.Triggers.Add(hoverTrigger);
+
+            // 【核心交互】按下缩小 + 变暗
+            var pressedTrigger = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
+            pressedTrigger.Setters.Add(new Setter(Border.OpacityProperty, 0.8, "bd"));
+            pressedTrigger.Setters.Add(new Setter(Border.RenderTransformProperty, new ScaleTransform(0.96, 0.96), "bd"));
+            template.Triggers.Add(pressedTrigger);
+
+            return template;
+        }
+
+        // 辅助方法：生成 ListBoxItem 模板（原生圆角 + 悬停/选中效果）
+        private ControlTemplate CreateListItemTemplate()
+        {
+            var template = new ControlTemplate(typeof(ListBoxItem));
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.Name = "bd";
+            border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            border.AppendChild(presenter);
+            template.VisualTree = border;
+
+            var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(242, 242, 247)), "bd"));
+            template.Triggers.Add(hoverTrigger);
+
+            var selectedTrigger = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
+            selectedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(229, 240, 255)), "bd"));
+            template.Triggers.Add(selectedTrigger);
+
+            return template;
         }
 
         private void ImportModBtn_Click(object sender, RoutedEventArgs e)

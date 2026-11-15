@@ -13,7 +13,10 @@ namespace WpfJavaLauncher
 
         public string SelectedValue { get; private set; } = "";
 
-        public MacDialog(string title, string message, bool isConfirm = false, List<string>? options = null)
+        /// <summary>点击"好/确定"时触发的自定义回调（在关闭前执行）</summary>
+        public Action? OnOk { get; set; }
+
+        public MacDialog(string title, string message, bool isConfirm = false, List<string>? options = null, bool useListBox = false)
         {
             InitializeComponent();
             TitleText.Text = title;
@@ -24,16 +27,25 @@ namespace WpfJavaLauncher
                 CancelBtn.Visibility = Visibility.Visible; // 显示取消按钮
             }
 
-            // 【核心新增】如果传入了选项列表，就显示下拉框
+            // 如果传入了选项列表，按 useListBox 决定用下拉框还是长列表
             if (options != null && options.Count > 0)
             {
-                SelectionCombo.Visibility = Visibility.Visible;
-                SelectionCombo.ItemsSource = options;
-                SelectionCombo.SelectedIndex = 0;
+                if (useListBox)
+                {
+                    SelectionListBox.Visibility = Visibility.Visible;
+                    SelectionListBox.ItemsSource = options;
+                    SelectionListBox.SelectedIndex = 0;
+                }
+                else
+                {
+                    SelectionCombo.Visibility = Visibility.Visible;
+                    SelectionCombo.ItemsSource = options;
+                    SelectionCombo.SelectedIndex = 0;
+                }
             }
 
             // 允许用户按 ESC 键关闭
-            this.KeyDown += (s, e) => { if (e.Key == Key.Escape) { Result = false; this.Close(); } };
+            this.KeyDown += (s, e) => { if (e.Key == Key.Escape) { Result = false; CloseSafe(); } };
 
             // ==========================================
             // 【核心新增】模态弹窗中心放大动画（只缩放内部 Grid，不缩放 Window）
@@ -68,17 +80,39 @@ namespace WpfJavaLauncher
         private void OkBtn_Click(object sender, RoutedEventArgs e)
         {
             Result = true;
-            // 如果下拉框可见，记录当前选择的值
+            // 记录选择值：下拉框或列表
             if (SelectionCombo.Visibility == Visibility.Visible)
             {
                 SelectedValue = SelectionCombo.SelectedItem?.ToString() ?? "";
             }
-            this.Close();
+            else if (SelectionListBox.Visibility == Visibility.Visible)
+            {
+                SelectedValue = SelectionListBox.SelectedItem?.ToString() ?? "";
+            }
+            OnOk?.Invoke(); // 执行自定义确定回调
+
+            CloseSafe();
         }
 
         private void CancelBtn_Click(object sender, RoutedEventArgs e)
         {
             Result = false;
+            CloseSafe();
+        }
+
+        /// <summary>
+        /// 安全关闭：先隐藏弹窗，再把焦点还给主窗口，最后才真正关闭。
+        /// 避免 WindowStyle=None + AllowsTransparency 的弹窗关闭时焦点错乱，
+        /// 导致主窗口被意外最小化。
+        /// </summary>
+        private void CloseSafe()
+        {
+            this.Visibility = Visibility.Collapsed;
+            var owner = this.Owner;
+            if (owner != null)
+            {
+                owner.Activate(); // 强制把主窗口拉回前台
+            }
             this.Close();
         }
 
@@ -122,6 +156,26 @@ namespace WpfJavaLauncher
             if (Application.Current?.MainWindow != null) window.Owner = Application.Current.MainWindow;
             window.ShowDialog();
             return window.Result;
+        }
+
+        /// <summary>
+        /// 显示带自定义内容的 Mac 风弹窗（复用半透明白底、大圆角、200ms 缩放淡入、可拖动）。
+        /// 用于版本选择、重命名、Mod 管理等需要 ListBox/TextBox 的弹窗，样式与 MacDialog 完全一致。
+        /// 返回弹窗实例，调用方通过 Result 判断确定/取消，并读取传入的自定义内容。
+        /// onOk 在点击确定时执行（关闭前）。
+        /// </summary>
+        public static MacDialog ShowCustom(string title, FrameworkElement content, Action? onOk = null)
+        {
+            var dlg = new MacDialog(title, "", false);
+            dlg.OnOk = onOk;
+            // 隐藏默认消息与下拉框，改用自定义内容
+            dlg.MessageText.Visibility = Visibility.Collapsed;
+            dlg.SelectionCombo.Visibility = Visibility.Collapsed;
+            dlg.ContentPanel.Children.Add(content);
+            if (Application.Current?.MainWindow is { IsVisible: true } mw)
+                dlg.Owner = mw;
+            dlg.ShowDialog();
+            return dlg;
         }
     }
 }

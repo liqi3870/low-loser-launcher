@@ -270,9 +270,11 @@ namespace WpfJavaLauncher
                 var parent = originalSource;
                 while (parent != null)
                 {
-                    if (parent is ComboBoxItem || parent is ComboBox)
+                    // 放行可独立滚动的控件：下拉框、列表、滚动视图，让它们自己处理滚轮
+                    if (parent is ComboBoxItem || parent is ComboBox
+                        || parent is ListBoxItem || parent is ListBox || parent is ScrollViewer)
                     {
-                        return; // 放行，让下拉框自己滚
+                        return;
                     }
 
                     // 放行 TextBox：日志框等需要内部滚动的输入框，让它们自己处理滚轮

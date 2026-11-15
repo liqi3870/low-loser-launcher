@@ -370,135 +370,18 @@ namespace WpfJavaLauncher.Views
                     return;
                 }
 
-                // 2. 弹出版本选择窗口
-                var versionDialog = new Window
-                {
-                    Title = $"选择 {selectedMod.title} 的版本",
-                    Width = 550,
-                    Height = 450,
-                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                    Owner = Window.GetWindow(this),
-                    ResizeMode = ResizeMode.NoResize,
-                    WindowStyle = WindowStyle.None, // 干掉系统边框
-                    AllowsTransparency = true,      // 允许透明
-                    Background = Brushes.Transparent // 背景透明
-                };
+                // 提取版本名称列表
+                var versionNames = allVersions.Select(v => v.name).ToList();
 
-                var grid = new Grid { Margin = new Thickness(15) };
-                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                // 弹窗让用户选（useListBox: true 用列表而非下拉框）
+                var dialog = new MacDialog($"选择 {selectedMod.title} 的版本", "请选择要下载的版本（默认展示最新版）：", true, versionNames, useListBox: true);
+                dialog.Owner = Window.GetWindow(this);
+                dialog.ShowDialog();
 
-                var tipText = new TextBlock { Text = "请选择要下载的版本（默认展示最新版）：", Margin = new Thickness(0, 0, 0, 10) };
-                Grid.SetRow(tipText, 0);
-                grid.Children.Add(tipText);
-
-                var listBox = new ListBox { DisplayMemberPath = "name", Margin = new Thickness(0, 0, 0, 10) };
-                foreach (var v in allVersions) listBox.Items.Add(v);
-                listBox.SelectedIndex = 0; // 默认选中最新的
-                Grid.SetRow(listBox, 1);
-                grid.Children.Add(listBox);
-
-                var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-
-                // --- 定义圆角按钮模板 ---
-                var btnTemplate = new ControlTemplate(typeof(Button));
-                var border = new FrameworkElementFactory(typeof(Border));
-                border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
-                border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
-                border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
-                border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
-                var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-                presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-                presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-                border.AppendChild(presenter);
-                btnTemplate.VisualTree = border;
-
-                // 确认下载按钮（主题蓝）
-                var okBtn = new Button
-                {
-                    Content = "确认下载",
-                    Width = 100,
-                    Height = 32,
-                    Margin = new Thickness(0, 0, 10, 0),
-                    IsDefault = true,
-                    Background = new SolidColorBrush(Color.FromRgb(37, 99, 235)),
-                    Foreground = Brushes.White,
-                    BorderThickness = new Thickness(0),
-                    Cursor = System.Windows.Input.Cursors.Hand,
-                    Template = btnTemplate
-                };
-
-                // 取消按钮（浅灰）
-                var cancelBtn = new Button
-                {
-                    Content = "取消",
-                    Width = 80,
-                    Height = 32,
-                    IsCancel = true,
-                    Background = new SolidColorBrush(Color.FromRgb(241, 245, 249)),
-                    Foreground = new SolidColorBrush(Color.FromRgb(71, 85, 105)),
-                    BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
-                    BorderThickness = new Thickness(1),
-                    Cursor = System.Windows.Input.Cursors.Hand,
-                    Template = btnTemplate
-                };
-
-                btnPanel.Children.Add(okBtn);
-                btnPanel.Children.Add(cancelBtn);
-                Grid.SetRow(btnPanel, 2);
-                grid.Children.Add(btnPanel);
-
-                // 用 Border 包裹内容，实现大圆角和阴影
-                var mainBorder = new Border
-                {
-                    Background = Brushes.White,
-                    CornerRadius = new CornerRadius(12),
-                    Padding = new Thickness(5),
-                    Effect = new System.Windows.Media.Effects.DropShadowEffect
-                    {
-                        Color = Colors.Black,
-                        BlurRadius = 20,
-                        ShadowDepth = 2,
-                        Opacity = 0.15
-                    }
-                };
-                mainBorder.Child = grid;
-                versionDialog.Content = mainBorder;
-
-                // 允许按住弹窗空白处拖动
-                grid.MouseLeftButtonDown += (s, e) =>
-                {
-                    if (e.ButtonState == MouseButtonState.Pressed) versionDialog.DragMove();
-                };
-
-                ModrinthVersion? selectedVersion = null;
-                okBtn.Click += (s, ev) => { selectedVersion = listBox.SelectedItem as ModrinthVersion; versionDialog.Close(); };
-
-                // 【新增】弹窗中心放大动画（只缩放内部卡片 Border，不缩放 Window）
-                mainBorder.RenderTransformOrigin = new Point(0.5, 0.5);
-                mainBorder.RenderTransform = new System.Windows.Media.ScaleTransform(1, 1);
-                versionDialog.Loaded += (s, e) =>
-                {
-                    versionDialog.Opacity = 0;
-                    if (mainBorder.RenderTransform is System.Windows.Media.ScaleTransform scale)
-                    {
-                        scale.ScaleX = 0.9;
-                        scale.ScaleY = 0.9;
-
-                        var fadeIn = new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200));
-                        versionDialog.BeginAnimation(Window.OpacityProperty, fadeIn);
-
-                        var zoomIn = new System.Windows.Media.Animation.DoubleAnimation(0.9, 1.0, TimeSpan.FromMilliseconds(200))
-                        {
-                            EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
-                        };
-                        scale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, zoomIn);
-                        scale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, zoomIn);
-                    }
-                };
-
-                versionDialog.ShowDialog();
+                // 根据名字找回原本的 ModrinthVersion 对象
+                var selectedVersion = (dialog.Result && !string.IsNullOrEmpty(dialog.SelectedValue))
+                    ? allVersions.FirstOrDefault(v => v.name == dialog.SelectedValue)
+                    : null;
 
                 if (selectedVersion == null) return; // 用户取消
 
