@@ -258,7 +258,7 @@ namespace WpfJavaLauncher
 
         /// <summary>
         /// 劫持全局鼠标滚轮：默认强制让外层 MainScrollViewer 滚动；
-        /// 但当鼠标在下拉框（ComboBox）的弹出列表内时，放行给下拉框自己处理。
+        /// 但当鼠标在下拉框（ComboBox）的弹出列表内、或在 TextBox（日志框等需内部滚动）上时，放行。
         /// </summary>
         private void MainWindow_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
         {
@@ -273,6 +273,12 @@ namespace WpfJavaLauncher
                     if (parent is ComboBoxItem || parent is ComboBox)
                     {
                         return; // 放行，让下拉框自己滚
+                    }
+
+                    // 放行 TextBox：日志框等需要内部滚动的输入框，让它们自己处理滚轮
+                    if (parent is TextBox)
+                    {
+                        return;
                     }
 
                     // 【核心修复】必须先判断它是不是 Visual 或 Visual3D 才能往上找，否则会直接崩溃

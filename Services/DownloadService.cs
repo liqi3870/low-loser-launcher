@@ -77,7 +77,7 @@ namespace WpfJavaLauncher.Services
                         if (File.Exists(tempPath))
                         {
                             File.Delete(tempPath);
-                            _log($"[清理] 已删除下载残留：{Path.GetFileName(tempPath)}\r\n");
+                            SafeLog($"[清理] 已删除下载残留：{Path.GetFileName(tempPath)}\r\n");
                         }
 
                         // 第二步：看看它所在的文件夹是不是空的，是空的就删掉
@@ -88,7 +88,7 @@ namespace WpfJavaLauncher.Services
                             if (Directory.GetFiles(parentDir).Length == 0 && Directory.GetDirectories(parentDir).Length == 0)
                             {
                                 Directory.Delete(parentDir, false); // 只删空目录，有其他文件会报错跳过
-                                _log($"[清理] 已删除空文件夹：{Path.GetFileName(parentDir)}\r\n");
+                                SafeLog($"[清理] 已删除空文件夹：{Path.GetFileName(parentDir)}\r\n");
                             }
                         }
                     }
@@ -134,6 +134,19 @@ namespace WpfJavaLauncher.Services
             _setProgress = setProgress;
             _setStatus = setStatus;
         }
+
+        // ============ 线程安全回调包装 ============
+        // DownloadService 在 Parallel.ForEachAsync 的 worker 线程上调用回调，
+        // 外部注入的 _log/_setStatus/_setProgress 可能直接碰 UI 控件。
+        // 统一走 Dispatcher.BeginInvoke，无论当前是否在 UI 线程都安全（排队，不死锁）。
+        private void SafeLog(string msg) =>
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => _log(msg));
+
+        private void SafeStatus(string msg) =>
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => _setStatus(msg));
+
+        private void SafeProgress(int v) =>
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => _setProgress(v));
 
         /// <summary>
         /// 根据当前下载源，给出要尝试的地址列表（镜像在前，官方兜底）
@@ -215,7 +228,7 @@ namespace WpfJavaLauncher.Services
                 // 1. 检查主机是否在冷却中
                 if (!_healthTracker.IsHostAvailable(host))
                 {
-                    _log($"[跳过] {host} 正在冷却中...\r\n");
+                    SafeLog($"[跳过] {host} 正在冷却中...\r\n");
                     continue;
                 }
 
@@ -242,7 +255,7 @@ namespace WpfJavaLauncher.Services
                         if (existingLength > 0)
                         {
                             request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(existingLength, null);
-                            _log($"  [续传] {host} 从 {existingLength} 字节处继续下载...\r\n");
+                            SafeLog($"  [续传] {host} 从 {existingLength} 字节处继续下载...\r\n");
                         }
 
                         // 每次尝试设置 15 秒的"连接超时"，而不是全局超时
@@ -262,7 +275,7 @@ namespace WpfJavaLauncher.Services
                         // 如果发起了续传，但服务器返回了 200 OK（不支持 Range），说明只能从头下
                         if (existingLength > 0 && response.StatusCode == System.Net.HttpStatusCode.OK)
                         {
-                            _log($"  [警告] {host} 不支持断点续传，将从头开始下载。\r\n");
+                            SafeLog($"  [警告] {host} 不支持断点续传，将从头开始下载。\r\n");
                             existingLength = 0;
                             try { File.Delete(tempPath); } catch { }
                         }
@@ -310,14 +323,14 @@ namespace WpfJavaLauncher.Services
                     catch (DownloadAttemptException ex)
                     {
                         lastEx = ex;
-                        _log($"  [失败] {host} - {ex.Message}\r\n");
+                        SafeLog($"  [失败] {host} - {ex.Message}\r\n");
                         if (!ex.ShouldRetryCurrentSource) break;
 
                         if (attempt < retries)
                         {
                             // 【核心修复】指数退避：第 1 次失败等 1 秒，第 2 次等 2 秒，第 3 次等 4 秒
                             int delayMs = 1000 * (int)Math.Pow(2, attempt - 1);
-                            _log($"  [等待] {delayMs / 1000.0} 秒后重试...\r\n");
+                            SafeLog($"  [等待] {delayMs / 1000.0} 秒后重试...\r\n");
                             await Task.Delay(delayMs);
                         }
                     }
@@ -330,7 +343,7 @@ namespace WpfJavaLauncher.Services
                         // 416 续传失败（残留脏数据），强制删临时文件重下
                         try { File.Delete(tempPath); } catch { }
                         lastEx = ex;
-                        _log($"  [416] {host} 续传失败，删除临时文件重下...\r\n");
+                        SafeLog($"  [416] {host} 续传失败，删除临时文件重下...\r\n");
                         if (attempt < retries)
                         {
                             // 【核心修复】同样应用指数退避
@@ -341,7 +354,7 @@ namespace WpfJavaLauncher.Services
                     catch (Exception ex)
                     {
                         lastEx = ex;
-                        _log($"  [重试 {attempt}/{retries}] {host} - 网络异常: {ex.Message}\r\n");
+                        SafeLog($"  [重试 {attempt}/{retries}] {host} - 网络异常: {ex.Message}\r\n");
                         if (attempt < retries)
                         {
                             // 【核心修复】同样应用指数退避
@@ -373,8 +386,8 @@ namespace WpfJavaLauncher.Services
 
             int total = finalTasks.Count;
             int done = 0;
-            _setProgress(0);
-            _setStatus($"{label}（共 {total} 个文件）...");
+            SafeProgress(0);
+            SafeStatus($"{label}（共 {total} 个文件）...");
 
             var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = DownloadThreads };
             var failed = new System.Collections.Concurrent.ConcurrentBag<string>();
@@ -388,8 +401,8 @@ namespace WpfJavaLauncher.Services
 
                     int current = Interlocked.Increment(ref done);
                     // 每个文件都更新进度，确保进度条实时响应
-                    _setProgress((int)((double)current / total * 100));
-                    _setStatus($"{label} {current}/{total}...");
+                    SafeProgress((int)((double)current / total * 100));
+                    SafeStatus($"{label} {current}/{total}...");
 
                     try
                     {
@@ -407,12 +420,16 @@ namespace WpfJavaLauncher.Services
             }
             catch (OperationCanceledException)
             {
-                _setStatus("下载已取消");
+                SafeStatus("下载已取消");
                 throw; // 继续往上抛，让 UI 层捕获
             }
 
-            _setProgress(100);
-            if (!failed.IsEmpty)
+            // 失败时不报 100，避免进度条跳到 100 又报错
+            if (failed.IsEmpty)
+            {
+                SafeProgress(100);
+            }
+            else
             {
                 var msg = $"有 {failed.Count} 个文件下载失败：\r\n" + string.Join("\r\n", failed.Take(5));
                 if (failed.Count > 5) msg += $"\r\n……等共 {failed.Count} 个";

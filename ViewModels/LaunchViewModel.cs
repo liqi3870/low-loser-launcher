@@ -11,6 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 
 namespace WpfJavaLauncher.ViewModels
 {
@@ -215,6 +216,12 @@ namespace WpfJavaLauncher.ViewModels
 
         public void AppendLog(string msg)
         {
+            // 后台线程调用时切回 UI 线程，避免在非 UI 线程触发 PropertyChanged 导致绑定崩溃
+            if (Application.Current?.Dispatcher.CheckAccess() != true)
+            {
+                Application.Current!.Dispatcher.BeginInvoke(() => AppendLog(msg));
+                return;
+            }
             _logBuilder.Append(msg);
             Log = _logBuilder.ToString();
         }
@@ -648,6 +655,8 @@ namespace WpfJavaLauncher.ViewModels
                 StartButtonText = "启动游戏";
                 CancelButtonVisibility = Visibility.Collapsed;
                 StartGameCommand.RaiseCanExecuteChanged();
+                // 启动流程结束后重置下载取消令牌，确保下次启动时令牌干净
+                _ctx.DownloadService.ResetCancellation();
             }
         }
 
@@ -734,6 +743,9 @@ namespace WpfJavaLauncher.ViewModels
                 AppendLog($"[{DateTime.Now:HH:mm:ss}] 开始启动 Minecraft {version}...\r\n");
 
                 AppendLog("检查并下载缺失的 libraries...\r\n");
+                // 重置下载取消令牌：若用户之前点过取消下载，_globalCts 处于已取消状态，
+                // 会导致 linkedCts 秒取消、缺库全部下载失败，故启动下载前必须重置
+                _ctx.DownloadService.ResetCancellation();
                 await DownloadMissingLibraries(versionJsonPath);
 
                 if (!_ctx.IsLaunching) return;

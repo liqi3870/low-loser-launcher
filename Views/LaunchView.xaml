@@ -88,9 +88,10 @@
                 </StackPanel>
             </Grid>
 
-            <!-- 日志框（折叠时收成 30px） -->
-            <TextBox IsReadOnly="True" AcceptsReturn="True"
+            <!-- 日志框（折叠时收成 30px，内部独立滚动） -->
+            <TextBox x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True"
                      Text="{Binding Log, Mode=OneWay}"
+                     PreviewMouseWheel="LogBox_PreviewMouseWheel"
                      VerticalScrollBarVisibility="Auto" HorizontalAlignment="Stretch"
                      FontFamily="Consolas" FontSize="13"
                      Foreground="#334155"
@@ -103,8 +104,8 @@
                                 <Setter Property="MinHeight" Value="0"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsLogCollapsed}" Value="False">
-                                <Setter Property="Height" Value="NaN"/>
-                                <Setter Property="MinHeight" Value="250"/>
+                                <Setter Property="Height" Value="300"/>
+                                <Setter Property="MinHeight" Value="0"/>
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>

@@ -91,7 +91,11 @@
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
                                     <!-- 圆角背景，默认透明，悬停时变成微弱的半透明白 -->
-                                    <Border x:Name="btnBg" Background="Transparent" CornerRadius="8">
+                                    <Border x:Name="btnBg" Background="Transparent" CornerRadius="8"
+                                            RenderTransformOrigin="0.5,0.5">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform ScaleX="1" ScaleY="1"/>
+                                        </Border.RenderTransform>
                                         <!-- 放你的文字或图标（这里用你刚才选的字体图标） -->
                                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Border>
@@ -100,9 +104,14 @@
                                         <Trigger Property="IsMouseOver" Value="True">
                                             <Setter TargetName="btnBg" Property="Background" Value="#33FFFFFF"/>
                                         </Trigger>
-                                        <!-- 鼠标按下时，颜色稍微变深 -->
+                                        <!-- 鼠标按下时，颜色变深 + 整体缩到 96% -->
                                         <Trigger Property="IsPressed" Value="True">
                                             <Setter TargetName="btnBg" Property="Background" Value="#55FFFFFF"/>
+                                            <Setter TargetName="btnBg" Property="RenderTransform">
+                                                <Setter.Value>
+                                                    <ScaleTransform ScaleX="0.96" ScaleY="0.96"/>
+                                                </Setter.Value>
+                                            </Setter>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
