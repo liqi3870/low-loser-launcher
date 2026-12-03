@@ -746,7 +746,7 @@ namespace WpfJavaLauncher.ViewModels
                 // 重置下载取消令牌：若用户之前点过取消下载，_globalCts 处于已取消状态，
                 // 会导致 linkedCts 秒取消、缺库全部下载失败，故启动下载前必须重置
                 _ctx.DownloadService.ResetCancellation();
-                await DownloadMissingLibraries(versionJsonPath);
+                await _ctx.DownloadService.DownloadMissingLibrariesAsync(versionJsonPath, _minecraftDir, _ctx.LaunchService);
 
                 if (!_ctx.IsLaunching) return;
 
@@ -762,7 +762,7 @@ namespace WpfJavaLauncher.ViewModels
                 AppendLog($"[提示] 游戏语言已自动设置为: {LanguageCode}\r\n");
 
                 AppendLog("检查并下载 Assets 资源...\r\n");
-                await DownloadAssets(versionJsonPath);
+                await _ctx.DownloadService.DownloadAssetsAsync(versionJsonPath, _minecraftDir);
 
                 if (!_ctx.IsLaunching) return;
 
@@ -860,167 +860,6 @@ namespace WpfJavaLauncher.ViewModels
             {
                 AppendLog($"启动失败：{ex.Message}\r\n");
             }
-        }
-
-        // ============ 下载缺库 ============
-
-        private async Task DownloadMissingLibraries(string versionJsonPath)
-        {
-            var jsonText = File.ReadAllText(versionJsonPath);
-            var versionJson = JsonSerializer.Deserialize<VersionJson>(jsonText,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-
-            var downloadTasks = new List<(string Url, string Path, string Sha1, long Size)>();
-            var libsToDownload = versionJson?.libraries?.Where(lib => !_ctx.LaunchService.ShouldSkipLibrary(lib)).ToList() ?? new List<LibraryInfo>();
-
-            foreach (var lib in libsToDownload)
-            {
-                var parts = lib.name.Split(':');
-                if (parts.Length < 3) continue;
-
-                var localPath = _ctx.LaunchService.GetLibraryLocalPath(lib.name, _minecraftDir);
-                if (string.IsNullOrEmpty(localPath)) continue;
-
-                if (!string.IsNullOrEmpty(lib.downloads?.artifact?.url))
-                {
-                    downloadTasks.Add((lib.downloads.artifact.url, localPath, lib.downloads.artifact.sha1, lib.downloads.artifact.size));
-                }
-                else
-                {
-                    string groupId = parts[0].Replace('.', '/');
-                    string artifactId = parts[1];
-                    string ver = parts[2];
-                    string classifier = parts.Length > 3 ? parts[3] : "";
-                    string fileName = classifier.Length > 0 ? $"{artifactId}-{ver}-{classifier}.jar" : $"{artifactId}-{ver}.jar";
-
-                    string fallbackUrl;
-                    if (lib.name.StartsWith("net.fabricmc:") || lib.name.StartsWith("org.ow2.asm:"))
-                        fallbackUrl = $"https://maven.fabricmc.net/{groupId}/{artifactId}/{ver}/{fileName}";
-                    else if (lib.name.StartsWith("org.quiltmc:"))
-                        fallbackUrl = $"https://maven.quiltmc.org/repository/release/{groupId}/{artifactId}/{ver}/{fileName}";
-                    else if (lib.name.StartsWith("net.neoforged") || lib.name.StartsWith("cpw.mods") || lib.name.StartsWith("net.minecraftforge"))
-                        fallbackUrl = $"https://neoforged.forgecdn.net/releases/{groupId}/{artifactId}/{ver}/{fileName}";
-                    else
-                        fallbackUrl = $"https://libraries.minecraft.net/{groupId}/{artifactId}/{ver}/{fileName}";
-
-                    downloadTasks.Add((fallbackUrl, localPath, "", 0));
-                }
-
-                if (lib.downloads?.classifiers != null)
-                {
-                    foreach (var kv in lib.downloads.classifiers)
-                    {
-                        if (!kv.Key.StartsWith("natives-windows")) continue;
-                        var classifierPath = kv.Value.path;
-                        if (string.IsNullOrEmpty(classifierPath)) continue;
-                        var classifierLocal = Path.Combine(_minecraftDir, "libraries", classifierPath.Replace('/', Path.DirectorySeparatorChar));
-
-                        string nativeUrl = kv.Value.url;
-                        if (nativeUrl != null && nativeUrl.Contains("maven.neoforged.net"))
-                            nativeUrl = nativeUrl.Replace("https://maven.neoforged.net", "https://neoforged.forgecdn.net");
-                        if (!string.IsNullOrEmpty(nativeUrl))
-                            downloadTasks.Add((nativeUrl, classifierLocal, kv.Value.sha1, kv.Value.size));
-                    }
-                }
-            }
-
-            await _ctx.DownloadService.DownloadAllAsync(downloadTasks, "下载 libraries");
-        }
-
-        // ============ 下载 Assets ============
-
-        private async Task DownloadAssets(string versionJsonPath)
-        {
-            var jsonText = File.ReadAllText(versionJsonPath);
-            var versionJson = JsonSerializer.Deserialize<VersionJson>(jsonText,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-
-            if (versionJson?.assetIndex == null || string.IsNullOrEmpty(versionJson.assetIndex.url))
-                return;
-
-            var assetsDir = Path.Combine(_minecraftDir, "assets");
-            var indexesDir = Path.Combine(assetsDir, "indexes");
-            Directory.CreateDirectory(indexesDir);
-            Directory.CreateDirectory(Path.Combine(assetsDir, "objects"));
-
-            var indexFilePath = Path.Combine(indexesDir, $"{versionJson.assetIndex.id}.json");
-
-            if (!File.Exists(indexFilePath))
-            {
-                AppendLog("  下载资源索引文件...\r\n");
-                var indexJson = await _ctx.HttpClient.GetStringAsync(versionJson.assetIndex.url);
-                await File.WriteAllTextAsync(indexFilePath, indexJson);
-            }
-
-            var indexText = await File.ReadAllTextAsync(indexFilePath);
-            var assetIndex = JsonSerializer.Deserialize<AssetIndexInfo>(indexText);
-
-            if (assetIndex?.objects == null) return;
-
-            AppendLog($"  共需检查 {assetIndex.objects.Count} 个资源文件（多线程加速下载）...\r\n");
-
-            int count = 0;
-            int total = assetIndex.objects.Count;
-            var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = _ctx.DownloadService.DownloadThreads };
-
-            var failedAssets = new System.Collections.Concurrent.ConcurrentBag<(string prefix, string hash)>();
-            await Parallel.ForEachAsync(assetIndex.objects.Values, parallelOptions, async (obj, token) =>
-            {
-                var hash = obj.hash;
-                var prefix = hash.Substring(0, 2);
-                var filePath = Path.Combine(assetsDir, "objects", prefix, hash);
-                var fileDir = Path.GetDirectoryName(filePath);
-                if (!string.IsNullOrEmpty(fileDir) && !Directory.Exists(fileDir))
-                    Directory.CreateDirectory(fileDir);
-
-                int current = Interlocked.Increment(ref count);
-                if (current % 50 == 0 || current == total)
-                {
-                    _ctx.ProgressCallback?.Invoke((int)((double)current / total * 100));
-                    _ctx.StatusCallback?.Invoke($"正在检查资源 {current}/{total}...");
-                    if (current % 200 == 0) AppendLog($"  已检查/下载 {current}/{total} 个资源...\r\n");
-                }
-
-                var url = $"https://resources.download.minecraft.net/{prefix}/{hash}";
-                try
-                {
-                    await _ctx.DownloadService.DownloadFileWithRetryAsync(url, filePath, hash);
-                }
-                catch
-                {
-                    failedAssets.Add((prefix, hash));
-                }
-            });
-
-            if (!failedAssets.IsEmpty)
-            {
-                AppendLog($"  有 {failedAssets.Count} 个资源下载失败，开始补下...\r\n");
-                int stillFailed = 0;
-                foreach (var (prefix, hash) in failedAssets)
-                {
-                    var filePath = Path.Combine(assetsDir, "objects", prefix, hash);
-                    if (File.Exists(filePath)) continue;
-                    var fileDir = Path.GetDirectoryName(filePath);
-                    if (!string.IsNullOrEmpty(fileDir)) Directory.CreateDirectory(fileDir);
-                    var url = $"https://resources.download.minecraft.net/{prefix}/{hash}";
-                    try
-                    {
-                        await _ctx.DownloadService.DownloadFileWithRetryAsync(url, filePath, hash);
-                    }
-                    catch (Exception ex)
-                    {
-                        stillFailed++;
-                        AppendLog($"  [放弃] {hash[..8]}... {ex.Message}\r\n");
-                    }
-                }
-
-                if (stillFailed == 0)
-                    AppendLog("  补下完成，全部成功。\r\n");
-                else
-                    AppendLog($"  补下结束，仍有 {stillFailed} 个文件失败。可以稍后再试，或检查网络。\r\n");
-            }
-
-            AppendLog("  资源下载完成！\r\n");
         }
 
         // ============ 配置读写 ============

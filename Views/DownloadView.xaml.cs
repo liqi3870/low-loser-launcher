@@ -245,7 +245,10 @@ namespace WpfJavaLauncher.Views
             Directory.CreateDirectory(saveDir);
             var savePath = Path.Combine(saveDir, $"{finalVersionName}.jar");
 
-            await _ctx.DownloadService.DownloadFileWithRetryAsync(jarUrl, savePath);
+            await _ctx.DownloadService.DownloadFileWithRetryAsync(
+                jarUrl, savePath,
+                versionJson?.downloads?.client?.sha1,
+                versionJson?.downloads?.client?.size ?? 0);
             SetDownloadProgress(100);
 
             if (finalVersionName != originalVersion)
@@ -263,7 +266,19 @@ namespace WpfJavaLauncher.Views
                 }
             }
 
-            File.WriteAllText(Path.Combine(saveDir, $"{finalVersionName}.json"), versionJsonText);
+            string jsonPath = Path.Combine(saveDir, $"{finalVersionName}.json");
+            File.WriteAllText(jsonPath, versionJsonText);
+
+            string minecraftDir = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
+
+            // 下载 libraries（内部递归父版本，Fabric/NeoForge/自定义名版本也能下全原版库）
+            SetDownloadStatus($"正在下载 {finalVersionName} 的 libraries...");
+            await _ctx.DownloadService.DownloadMissingLibrariesAsync(jsonPath, minecraftDir, _ctx.LaunchService);
+
+            // 下载 assets
+            SetDownloadStatus($"正在下载 {finalVersionName} 的 Assets 资源...");
+            await _ctx.DownloadService.DownloadAssetsAsync(jsonPath, minecraftDir);
+
             SetDownloadStatus($"下载完成！文件已保存到：{savePath}");
             NotifyVersionsChanged();
         }

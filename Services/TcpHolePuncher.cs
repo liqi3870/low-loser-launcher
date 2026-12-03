@@ -1,0 +1,102 @@
+using System;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace WpfJavaLauncher.Services
+{
+    /// <summary>
+    /// TCP 同时打开（TCP Simultaneous Open）打洞器。
+    /// 双方各自 Start() 得到本地端口，交换 IP:端口 后几乎同时调 PunchAsync。
+    /// 成功返回 true 并持有 _peerConnection；失败返回 false。
+    /// </summary>
+    public class TcpHolePuncher : IDisposable
+    {
+        private TcpListener? _listener;
+        private TcpClient? _peerConnection;
+        private int _localPort;
+
+        /// <summary>启动本地监听，返回绑定的端口。preferredPort 传 0 由系统分配。</summary>
+        public int Start(int preferredPort = 0)
+        {
+            _listener = new TcpListener(IPAddress.Any, preferredPort);
+            // 关键：允许地址复用，否则 ConnectAsync 绑定同一端口会失败
+            _listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            _listener.Start();
+            _localPort = ((IPEndPoint)_listener.LocalEndpoint).Port;
+            return _localPort;
+        }
+
+        /// <summary>
+        /// 同时打洞：一边 Accept 对方入站连接，一边主动 Connect 对方。
+        /// 双方必须在几乎同一时间调用。超时返回 false。
+        /// </summary>
+        public async Task<bool> PunchAsync(string peerIp, int peerPort, int timeoutSeconds = 15)
+        {
+            if (_listener == null)
+                throw new InvalidOperationException("请先调用 Start()");
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+
+            var acceptTask = AcceptAsync(cts.Token);
+            var connectTask = ConnectAsync(peerIp, peerPort, cts.Token);
+
+            var completed = await Task.WhenAny(acceptTask, connectTask);
+
+            try
+            {
+                if (completed == acceptTask && acceptTask.IsCompletedSuccessfully)
+                {
+                    _peerConnection = acceptTask.Result;
+                    cts.Cancel(); // 取消另一条还在飞的连接
+                    return true;
+                }
+
+                if (completed == connectTask && connectTask.IsCompletedSuccessfully)
+                {
+                    _peerConnection = connectTask.Result;
+                    cts.Cancel();
+                    return true;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // 超时
+            }
+            catch
+            {
+                // 连接被拒绝等
+            }
+
+            return false;
+        }
+
+        private async Task<TcpClient> AcceptAsync(CancellationToken token)
+        {
+            var client = await _listener!.AcceptTcpClientAsync(token);
+            client.NoDelay = true;
+            return client;
+        }
+
+        private async Task<TcpClient> ConnectAsync(string ip, int port, CancellationToken token)
+        {
+            var client = new TcpClient();
+            // 绑定到和监听相同的本地端口，这是 TCP 同时打开的必要条件
+            client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            client.Client.Bind(new IPEndPoint(IPAddress.Any, _localPort));
+            client.NoDelay = true;
+            await client.ConnectAsync(IPAddress.Parse(ip), port, token);
+            return client;
+        }
+
+        /// <summary>打洞成功后的连接，供 GameBridge 使用。</summary>
+        public TcpClient? GetPeerConnection() => _peerConnection;
+
+        public void Dispose()
+        {
+            try { _peerConnection?.Close(); } catch { }
+            try { _listener?.Stop(); } catch { }
+        }
+    }
+}
