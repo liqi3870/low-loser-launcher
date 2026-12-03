@@ -6,6 +6,60 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/Themes/Resources.xaml"/>
             </ResourceDictionary.MergedDictionaries>
+
+            <!-- 分段控件（房主 / 加入）：胶囊底 + 选中蓝底白字 + 按压缩放 -->
+            <Style x:Key="SegmentRadio" TargetType="RadioButton">
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="FontSize" Value="14"/>
+                <Setter Property="Foreground" Value="#475569"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border x:Name="bd" Background="Transparent" CornerRadius="8" Padding="20,8"
+                                    RenderTransformOrigin="0.5,0.5">
+                                <Border.RenderTransform>
+                                    <ScaleTransform ScaleX="1" ScaleY="1"/>
+                                </Border.RenderTransform>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  TextElement.Foreground="{TemplateBinding Foreground}"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="bd" Property="Background" Value="#E2E8F0"/>
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="bd" Property="Background" Value="{DynamicResource ThemePrimary}"/>
+                                    <Setter Property="Foreground" Value="White"/>
+                                    <Setter Property="FontWeight" Value="Bold"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="bd" Property="RenderTransform">
+                                        <Setter.Value>
+                                            <ScaleTransform ScaleX="0.96" ScaleY="0.96"/>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- 小型信息标签 -->
+            <Style x:Key="HintText" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="11"/>
+                <Setter Property="Foreground" Value="#94A3B8"/>
+                <Setter Property="TextWrapping" Value="Wrap"/>
+            </Style>
+
+            <!-- 联机页的次要按钮 -->
+            <Style x:Key="LinkButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                <Setter Property="Height" Value="36"/>
+                <Setter Property="MinWidth" Value="90"/>
+                <Setter Property="Padding" Value="16,0"/>
+                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="Cursor" Value="Hand"/>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -13,47 +67,137 @@
         <ScrollViewer.Resources>
             <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}"/>
         </ScrollViewer.Resources>
+
         <StackPanel Orientation="Vertical" Margin="0,0,15,0">
             <TextBlock Text="实用工具" Style="{StaticResource PageTitle}"/>
 
-            <TextBlock Text="内置的通用多线程下载器。由于采用了分段并发技术，速度远超浏览器自带下载，可用于下载整合包、大文件等。"
-                       Foreground="#64748B" Margin="0,0,0,20" TextWrapping="Wrap"/>
+            <!-- ==================== 卡片 1：P2P 联机 ==================== -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,25">
+                <StackPanel>
+                    <TextBlock Text="🌐 P2P 联机" FontSize="18" FontWeight="Bold" Foreground="#1E293B"/>
+                    <TextBlock Text="无需端口映射，通过 TCP 同时打开直接连到同学。双方交换地址后几乎同时点「开始打洞」。若任一方挂了全局代理 / 对称 NAT，可能打不通。"
+                               Foreground="#64748B" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,18"/>
 
-            <!-- 下载链接输入 -->
-            <TextBlock Text="下载链接 (URL)" Style="{StaticResource FieldLabel}"/>
-                <TextBox x:Name="UrlBox" FontSize="13" Margin="0,0,0,15"
-                         ToolTip="请粘贴以 http:// 或 https:// 开头的链接"/>
+                    <!-- 模式切换 -->
+                    <Border Background="#F1F5F9" CornerRadius="10" Padding="4" HorizontalAlignment="Left" Margin="0,0,0,20">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="HostModeRadio" Content="🏠 我开房" GroupName="LinkMode"
+                                         Style="{StaticResource SegmentRadio}" IsChecked="True"/>
+                            <RadioButton x:Name="JoinModeRadio" Content="🚪 我加入" GroupName="LinkMode"
+                                         Style="{StaticResource SegmentRadio}" Margin="4,0,0,0"/>
+                        </StackPanel>
+                    </Border>
 
-            <!-- 保存位置 -->
-            <TextBlock Text="保存目录" Style="{StaticResource FieldLabel}"/>
-            <Grid Margin="0,0,0,20">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBox x:Name="SavePathBox" Grid.Column="0" FontSize="13" IsReadOnly="True" Background="#F1F5F9"/>
-                <Button x:Name="BrowseBtn" Grid.Column="1" Content="浏览..." Margin="10,0,0,0" Padding="15,0"
-                        Background="#F8FAFC" Foreground="#475569" BorderBrush="#E2E8F0" BorderThickness="1"
-                        Cursor="Hand">
-                    <Button.Resources>
-                        <Style TargetType="Border">
-                            <Setter Property="CornerRadius" Value="6"/>
-                        </Style>
-                    </Button.Resources>
-                </Button>
-            </Grid>
+                    <!-- 第 1 步 -->
+                    <TextBlock Text="第 1 步 · 准备我的地址" FontWeight="Bold" FontSize="14" Foreground="#1E293B" Margin="0,0,0,10"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <TextBlock Text="公网 IP" Style="{StaticResource FieldLabel}"
+                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <TextBlock x:Name="MyIpText" Text="未获取" VerticalAlignment="Center"
+                                   FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="#1E293B"
+                                   Margin="0,0,28,0"/>
+                        <TextBlock Text="端口" Style="{StaticResource FieldLabel}"
+                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <TextBlock x:Name="MyPortText" Text="—" VerticalAlignment="Center"
+                                   FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="#1E293B"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                        <Button x:Name="PrepareBtn" Content="🔄 开启监听并获取 IP" Style="{StaticResource LinkButton}"
+                                Background="#F2F2F7" Foreground="#475569" BorderBrush="#E2E8F0" BorderThickness="1"/>
+                        <Button x:Name="CopyAddrBtn" Content="📋 复制我的地址" Style="{StaticResource LinkButton}"
+                                Margin="10,0,0,0" IsEnabled="False"
+                                Background="#E0F2FE" Foreground="#0284C7" BorderBrush="#BAE6FD" BorderThickness="1"/>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource HintText}" Margin="0,0,0,20"
+                               Text="先把这串 IP:端口 发给同学。双方都准备好后，再同时点下面的「开始打洞」（15 秒内）。"/>
 
-            <!-- 线程数设置 -->
-            <TextBlock Text="下载线程数 (默认 15，极限 32)" Style="{StaticResource FieldLabel}"/>
-                <TextBox x:Name="ThreadBox" Text="15" Width="100" HorizontalAlignment="Left" FontSize="13" Margin="0,0,0,20"/>
+                    <!-- 第 2 步 -->
+                    <TextBlock Text="第 2 步 · 填写对方信息并打洞" FontWeight="Bold" FontSize="14" Foreground="#1E293B" Margin="0,0,0,10"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                        <TextBlock Text="对方 IP" Style="{StaticResource FieldLabel}"
+                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <TextBox x:Name="PeerIpBox" Width="230" FontSize="13" FontFamily="Consolas"
+                                 ToolTip="同学的公网 IP，例如 114.114.114.114"/>
+                        <TextBlock Text="端口" Style="{StaticResource FieldLabel}"
+                                   VerticalAlignment="Center" Margin="18,0,10,0"/>
+                        <TextBox x:Name="PeerPortBox" Width="110" FontSize="13" FontFamily="Consolas"
+                                 ToolTip="同学页面显示的端口"/>
+                    </StackPanel>
 
-            <!-- 下载按钮 -->
-            <Button x:Name="DownloadBtn" Content="🚀 开始高速下载" Style="{StaticResource PrimaryButton}"
-                    HorizontalAlignment="Left" Padding="30,10" FontSize="15" Background="{DynamicResource ThemePrimary}" Margin="0,0,0,20"/>
+                    <!-- 房主：游戏局域网端口 -->
+                    <StackPanel x:Name="HostPortPanel" Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Text="游戏局域网端口" Style="{StaticResource FieldLabel}"
+                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <TextBox x:Name="GamePortBox" Width="110" FontSize="13" FontFamily="Consolas"
+                                 ToolTip="游戏里「对局域网开放」后聊天栏显示的端口号"/>
+                        <TextBlock Text="游戏里点「对局域网开放」后，聊天栏会显示端口" Style="{StaticResource HintText}"
+                                   VerticalAlignment="Center" Margin="14,0,0,0" MaxWidth="320"/>
+                    </StackPanel>
 
-            <!-- 进度条与状态 -->
-            <ProgressBar x:Name="DownloadProgress" Height="12" Minimum="0" Maximum="100" Value="0" Foreground="#10B981" Margin="0,0,0,10"/>
-            <TextBlock x:Name="StatusText" Foreground="#64748B" FontSize="14" FontWeight="Bold"/>
+                    <!-- 加入者：本地转发端口 -->
+                    <StackPanel x:Name="JoinPortPanel" Orientation="Horizontal" Margin="0,0,0,8"
+                                Visibility="Collapsed">
+                        <TextBlock Text="本地转发端口" Style="{StaticResource FieldLabel}"
+                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <TextBox x:Name="ForwardPortBox" Width="110" Text="25566" FontSize="13" FontFamily="Consolas"
+                                 ToolTip="Minecraft 将连接 127.0.0.1:此端口"/>
+                        <TextBlock Text="连接成功后，在游戏里直连 127.0.0.1:此端口" Style="{StaticResource HintText}"
+                                   VerticalAlignment="Center" Margin="14,0,0,0" MaxWidth="320"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <Button x:Name="PunchBtn" Content="🚀 开始打洞" Style="{StaticResource PrimaryButton}"
+                                Padding="26,10" FontSize="14" MinWidth="170"
+                                Background="{DynamicResource ThemePrimary}"/>
+                        <Button x:Name="StopLinkBtn" Content="⏹ 断开" Style="{StaticResource LinkButton}"
+                                Margin="12,0,0,0" IsEnabled="False"
+                                Background="#FEF2F2" Foreground="#DC2626" BorderBrush="#FCA5A5" BorderThickness="1"/>
+                    </StackPanel>
+
+                    <!-- 状态 -->
+                    <Border Background="#F8FAFC" CornerRadius="10" Padding="14,12" Margin="0,18,0,0"
+                            BorderBrush="#E2E8F0" BorderThickness="1">
+                        <TextBlock x:Name="LinkStatusText" Text="等待操作…" FontSize="12.5" Foreground="#475569"
+                                   FontFamily="Consolas" TextWrapping="Wrap"/>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- ==================== 卡片 2：高速下载器 ==================== -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,25">
+                <StackPanel>
+                    <TextBlock Text="⬇️ 多线程高速下载器" FontSize="18" FontWeight="Bold" Foreground="#1E293B"/>
+                    <TextBlock Text="内置分段并发下载，速度远超浏览器自带下载，适合整合包、大文件。"
+                               Foreground="#64748B" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,18"/>
+
+                    <TextBlock Text="下载链接 (URL)" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="UrlBox" FontSize="13" Margin="0,0,0,15"
+                             ToolTip="请粘贴以 http:// 或 https:// 开头的链接"/>
+
+                    <TextBlock Text="保存目录" Style="{StaticResource FieldLabel}"/>
+                    <Grid Margin="0,0,0,15">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="SavePathBox" Grid.Column="0" FontSize="13" IsReadOnly="True" Background="#F1F5F9"/>
+                        <Button x:Name="BrowseBtn" Grid.Column="1" Content="浏览..." Margin="10,0,0,0"
+                                Style="{StaticResource LinkButton}" Height="38"
+                                Background="#F2F2F7" Foreground="#475569" BorderBrush="#E2E8F0" BorderThickness="1"/>
+                    </Grid>
+
+                    <TextBlock Text="下载线程数 (默认 15，极限 32)" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="ThreadBox" Text="15" Width="100" HorizontalAlignment="Left" FontSize="13" Margin="0,0,0,20"/>
+
+                    <Button x:Name="DownloadBtn" Content="🚀 开始高速下载" Style="{StaticResource PrimaryButton}"
+                            HorizontalAlignment="Left" Padding="30,10" FontSize="15"
+                            Background="{DynamicResource ThemePrimary}" Margin="0,0,0,20"/>
+
+                    <ProgressBar x:Name="DownloadProgress" Height="12" Minimum="0" Maximum="100" Value="0"
+                                 Foreground="#10B981" Margin="0,0,0,10"/>
+                    <TextBlock x:Name="StatusText" Foreground="#64748B" FontSize="14" FontWeight="Bold"/>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

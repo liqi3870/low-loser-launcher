@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -7,37 +8,21 @@ using System.Threading.Tasks;
 namespace WpfJavaLauncher.Services
 {
     /// <summary>
-    /// 把 Minecraft 的 TCP 流量桥接到打洞成功的 P2P 通道上。
-    /// 只支持单个客户端连接（房主开服给一个同学用够用）。
-    /// 多客户端需要改成循环 Accept + 每条连接独立桥接。
+    /// 把 Minecraft 的 TCP 流量桥接到打洞成功的 P2P 通道上（一对一）。
+    ///
+    /// 房主侧：把打洞通道接到本机已开放的局域网游戏端口（127.0.0.1:gamePort）。
+    /// 加入者侧：本地监听 forwardPort，Minecraft 直连 127.0.0.1:forwardPort，再转到打洞通道。
     /// </summary>
     public static class GameBridge
     {
         /// <summary>
-        /// 房主侧：监听 gamePort（游戏对局域网开放的端口），
-        /// 把连进来的 Minecraft 流量转发到打洞通道。
+        /// 房主侧：把已打通的通道连接到本地 Minecraft 服务端口（游戏「对局域网开放」显示的那个端口）。
         /// </summary>
         public static async Task HostAsync(TcpClient peer, int gamePort, CancellationToken ct)
         {
-            var gameListener = new TcpListener(IPAddress.Loopback, gamePort);
-            gameListener.Start();
-
-            try
-            {
-                while (!ct.IsCancellationRequested)
-                {
-                    var gameClient = await gameListener.AcceptTcpClientAsync(ct);
-                    gameClient.NoDelay = true;
-
-                    // 双向转发：Minecraft 客户端 &lt;-&gt; 打洞通道
-                    _ = gameClient.GetStream().CopyToAsync(peer.GetStream(), ct);
-                    _ = peer.GetStream().CopyToAsync(gameClient.GetStream(), ct);
-                }
-            }
-            finally
-            {
-                gameListener.Stop();
-            }
+            using var local = new TcpClient { NoDelay = true };
+            await local.ConnectAsync(IPAddress.Loopback, gamePort, ct).ConfigureAwait(false);
+            await PumpAsync(peer, local, ct).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -51,19 +36,35 @@ namespace WpfJavaLauncher.Services
 
             try
             {
-                var mcClient = await forwardListener.AcceptTcpClientAsync(ct);
+                var mcClient = await forwardListener.AcceptTcpClientAsync(ct).ConfigureAwait(false);
                 mcClient.NoDelay = true;
-
-                // 双向转发：Minecraft &lt;-&gt; 打洞通道
-                _ = mcClient.GetStream().CopyToAsync(peer.GetStream(), ct);
-                _ = peer.GetStream().CopyToAsync(mcClient.GetStream(), ct);
-
-                // 保持连接直到取消
-                await Task.Delay(Timeout.Infinite, ct);
+                await PumpAsync(peer, mcClient, ct).ConfigureAwait(false);
             }
             finally
             {
                 forwardListener.Stop();
+            }
+        }
+
+        /// <summary>双向泵送：任一方向结束或取消，就关闭这对连接。</summary>
+        private static async Task PumpAsync(TcpClient a, TcpClient b, CancellationToken ct)
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            try
+            {
+                var up = a.GetStream().CopyToAsync(b.GetStream(), linked.Token);
+                var down = b.GetStream().CopyToAsync(a.GetStream(), linked.Token);
+
+                await Task.WhenAny(up, down).ConfigureAwait(false);
+                linked.Cancel();
+
+                try { await Task.WhenAll(up, down).ConfigureAwait(false); }
+                catch { /* 取消/对端关闭，正常结束 */ }
+            }
+            finally
+            {
+                try { a.Close(); } catch { }
+                try { b.Close(); } catch { }
             }
         }
     }

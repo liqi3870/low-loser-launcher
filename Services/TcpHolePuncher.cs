@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -42,34 +43,45 @@ namespace WpfJavaLauncher.Services
             var acceptTask = AcceptAsync(cts.Token);
             var connectTask = ConnectAsync(peerIp, peerPort, cts.Token);
 
-            var completed = await Task.WhenAny(acceptTask, connectTask);
-
             try
             {
-                if (completed == acceptTask && acceptTask.IsCompletedSuccessfully)
+                // 谁先成功就用谁；先完成的那条若失败（例如对方 RST），
+                // 继续等另一条——对方可能正在主动连进来，这才是 TCP 同时打开的关键。
+                var pending = new List<Task<TcpClient>> { acceptTask, connectTask };
+                while (pending.Count > 0)
                 {
-                    _peerConnection = acceptTask.Result;
-                    cts.Cancel(); // 取消另一条还在飞的连接
-                    return true;
+                    var done = await Task.WhenAny(pending).ConfigureAwait(false);
+                    pending.Remove(done);
+
+                    if (done.Status == TaskStatus.RanToCompletion)
+                    {
+                        _peerConnection = done.Result;
+                        return true;
+                    }
+
+                    _ = done.Exception; // 观察异常，避免未观察任务异常
                 }
 
-                if (completed == connectTask && connectTask.IsCompletedSuccessfully)
-                {
-                    _peerConnection = connectTask.Result;
-                    cts.Cancel();
-                    return true;
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // 超时
+                return false;
             }
             catch
             {
-                // 连接被拒绝等
+                // 连接被拒绝、IP 格式错误、超时等
+                return false;
             }
+            finally
+            {
+                cts.Cancel(); // 取消另一条还在飞的连接
 
-            return false;
+                // 清理没被采用的连接，避免句柄泄漏
+                foreach (var t in new[] { acceptTask, connectTask })
+                {
+                    if (t.Status == TaskStatus.RanToCompletion && !ReferenceEquals(t.Result, _peerConnection))
+                    {
+                        try { t.Result.Close(); } catch { }
+                    }
+                }
+            }
         }
 
         private async Task<TcpClient> AcceptAsync(CancellationToken token)
