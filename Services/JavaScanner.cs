@@ -15,7 +15,8 @@ namespace WpfJavaLauncher.Services
     public class JavaScanner
     {
         private readonly Action<string> _log;
-
+        // 【新增】锁对象，用于保护 JavaPaths 的并发读写
+        private readonly object _lock = new object();
         /// <summary>
         /// 扫描到的 Java 可执行文件列表，供 UI 下拉框绑定。
         /// </summary>
@@ -42,8 +43,8 @@ namespace WpfJavaLauncher.Services
         // 微软官方 OpenJDK 下载配置：版本号 → (下载链接, 显示版本号, 解压目录名)
         private static readonly Dictionary<string, (string Url, string DisplayVersion, string ExtractDir)> JavaDownloadConfigs = new()
         {
-            ["25"] = ("https://aka.ms/download-jdk/microsoft-jdk-25.0.0-windows-x64.zip", "25.0.0", "java-25"),
-            ["21"] = ("https://aka.ms/download-jdk/microsoft-jdk-21.0.5-windows-x64.zip", "21.0.5", "java-21"),
+            ["25"] = ("https://aka.ms/download-jdk/microsoft-jdk-25.0.1-windows-x64.zip", "25.0.1", "java-25.0.1"),
+            ["21"] = ("https://aka.ms/download-jdk/microsoft-jdk-21.0.7-windows-x64.zip", "21.0.7", "java-21.0.7"),
             ["8"] = ("https://aka.ms/download-jdk/microsoft-jdk-8.0.442-windows-x64.zip", "8.0.442", "java-8"),
         };
 
@@ -57,38 +58,41 @@ namespace WpfJavaLauncher.Services
         /// </summary>
         public string GetAutoSelectedJava(string minecraftVersion)
         {
-            // 过滤掉「未找到 Java」占位符
-            var validPaths = JavaPaths.Where(p => !p.StartsWith("未找到")).ToList();
-            if (validPaths.Count == 0) return string.Empty;
-            if (validPaths.Count == 1) return validPaths[0];
-
-            // 解析需要的 Java 主版本号（查规则表，新版本加一行即可）
-            int requiredMajor = 8;
-
-            foreach (var rule in VersionRules)
+            // 【新增】加锁，防止后台扫描正在修改 JavaPaths 时，这里遍历崩溃
+            lock (_lock)
             {
-                if (minecraftVersion.StartsWith(rule.Prefix))
+                // 过滤掉「未找到 Java」占位符
+                var validPaths = JavaPaths.Where(p => !p.StartsWith("未找到")).ToList();
+                if (validPaths.Count == 0) return string.Empty;
+                if (validPaths.Count == 1) return validPaths[0];
+
+                // 解析需要的 Java 主版本号（查规则表，新版本加一行即可）
+                int requiredMajor = 8;
+
+                foreach (var rule in VersionRules)
                 {
-                    requiredMajor = rule.JavaMajor;
-                    break;
+                    if (minecraftVersion.StartsWith(rule.Prefix))
+                    {
+                        requiredMajor = rule.JavaMajor;
+                        break;
+                    }
                 }
-            }
 
-            if (minecraftVersion.StartsWith("fabric-") || minecraftVersion.StartsWith("neoforge-"))
-            {
-                var match = System.Text.RegularExpressions.Regex.Match(minecraftVersion, @"(\d+\.\d+(?:\.\d+)?)");
-                if (match.Success) return GetAutoSelectedJava(match.Value);
-                requiredMajor = 17;
-            }
+                if (minecraftVersion.StartsWith("fabric-") || minecraftVersion.StartsWith("neoforge-"))
+                {
+                    var match = System.Text.RegularExpressions.Regex.Match(minecraftVersion, @"(\d+\.\d+(?:\.\d+)?)");
+                    if (match.Success) return GetAutoSelectedJava(match.Value);
+                    requiredMajor = 17;
+                }
 
-            string bestJava = string.Empty;
-            int bestMajor = int.MaxValue;
+                string bestJava = string.Empty;
+                int bestMajor = int.MaxValue;
 
-            foreach (var java in validPaths)
-            {
-                if (!_javaVersions.TryGetValue(java, out string? versionStr)) continue;
-                var match = System.Text.RegularExpressions.Regex.Match(versionStr, @"^(\d+)");
-                if (!match.Success) continue;
+                foreach (var java in validPaths)
+                {
+                    if (!_javaVersions.TryGetValue(java, out string? versionStr)) continue;
+                    var match = System.Text.RegularExpressions.Regex.Match(versionStr, @"^(\d+)");
+                    if (!match.Success) continue;
 
                     int major = int.Parse(match.Groups[1].Value);
                     // Java 1.x 系列：1.8 → 8, 1.7 → 7, 1.6 → 6（避免把 Java 7 误判为 8）
@@ -99,28 +103,28 @@ namespace WpfJavaLauncher.Services
                             major = int.Parse(minorMatch.Groups[1].Value);
                     }
 
-                // 如果这个 Java 版本符合要求，且比当前最佳版本更合适
-                if (major >= requiredMajor && major < bestMajor)
-                {
-                    bestJava = java;
-                    bestMajor = major;
+                    // 如果这个 Java 版本符合要求，且比当前最佳版本更合适
+                    if (major >= requiredMajor && major < bestMajor)
+                    {
+                        bestJava = java;
+                        bestMajor = major;
+                    }
                 }
-            }
 
-            // 如果找到了符合条件的 Java，直接返回
-            if (!string.IsNullOrEmpty(bestJava)) return bestJava;
+                // 如果找到了符合条件的 Java，直接返回
+                if (!string.IsNullOrEmpty(bestJava)) return bestJava;
 
-            bestJava = validPaths.FirstOrDefault(p =>
-            {
-                if (_javaVersions.TryGetValue(p, out var v))
+                bestJava = validPaths.FirstOrDefault(p =>
                 {
-                    return v.Contains("21");
-                }
-                return false;
-            }) ?? string.Empty;
+                    if (_javaVersions.TryGetValue(p, out var v))
+                    {
+                        return v.Contains("21");
+                    }
+                    return false;
+                }) ?? string.Empty;
 
-
-            return bestJava;
+                return bestJava;
+            } // lock 结束
         }
 
         /// <summary>
@@ -299,23 +303,35 @@ namespace WpfJavaLauncher.Services
                 }
             });
 
-            // 5. 汇总
-            foreach (var path in foundPaths) AddJavaIfExists(path);
-
-            if (JavaPaths.Count == 0)
+            // 5. 汇总：先汇集到临时 List，不要直接碰 JavaPaths
+            var tempPaths = new List<string>();
+            foreach (var path in foundPaths)
             {
-                JavaPaths.Add("未找到 Java，请先安装或手动配置");
-                return;
+                if (File.Exists(path) && !tempPaths.Contains(path))
+                    tempPaths.Add(path);
             }
 
-            // 6. 测版本
-            foreach (var java in JavaPaths)
+            if (tempPaths.Count == 0)
+                tempPaths.Add("未找到 Java，请先安装或手动配置");
+
+            // 6. 先在这个后台方法里把所有版本都测完
+            foreach (var java in tempPaths)
             {
                 if (java.StartsWith("未找到")) continue;
                 try { _javaVersions[java] = await GetJavaVersion(java); }
                 catch { _javaVersions[java] = "0"; }
             }
-        }
+
+            // 7. 【核心修复】切回 UI 线程，一次性清空并替换，避免外部在遍历时崩溃
+            System.Windows.Application.Current?.Dispatcher.Invoke(() =>
+            {
+                lock (_lock)
+                {
+                    JavaPaths.Clear();
+                    JavaPaths.AddRange(tempPaths);
+                }
+            });
+        } // ScanJavaPathsAsync 结束
 
         private void BruteForceSearch(string currentDir, int depth, HashSet<string> foundPaths, string[] skipDirs)
         {

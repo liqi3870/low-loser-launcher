@@ -328,7 +328,23 @@ namespace WpfJavaLauncher.Services
                     string cleanLib = Path.GetFullPath(Path.Combine(ctx.MinecraftDir, "libraries")).Replace("\\", "/");
                     value = value.Replace(dirtyLib, ctx.CleanLibrariesDir);
                 }
-                jvmArgs.Add(value);
+
+                // ==========================================
+                // 【核心修复】处理 Mojang 拼在一起的参数
+                // 如果这串包含空格且不是以引号开头的路径，按空格拆开
+                // ==========================================
+                if (value.Contains(" ") && !value.StartsWith("\"") && !value.Contains("=") && !value.Contains(";"))
+                {
+                    var parts = value.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    foreach (var p in parts)
+                    {
+                        jvmArgs.Add(p);
+                    }
+                }
+                else
+                {
+                    jvmArgs.Add(value);
+                }
             }
 
             return jvmArgs;
