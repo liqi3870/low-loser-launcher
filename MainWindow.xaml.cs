@@ -277,11 +277,23 @@ namespace WpfJavaLauncher
                     }
 
                     // 放行 TextBox：日志框等需要内部滚动的输入框，让它们自己处理滚轮
-                    // 注意：不再放行 ListBox/ScrollViewer——MacDialog 等弹窗是独立窗口不经过这里，
-                    // 而页面内撑开的列表（如资源中心 Mod 列表）内部滚不动，放行会导致整页滚轮失效
                     if (parent is TextBox)
                     {
                         return;
+                    }
+
+                    // 放行 ListBox：仅当它“确实还能往这个方向滚”时
+                    // （下载页版本列表有固定高度，内部能滚；资源中心列表是撑开的，内部滚不动 -> 仍由页面接管）
+                    if (parent is ListBox listBox)
+                    {
+                        var sv = FindChildScrollViewer(listBox);
+                        if (sv != null)
+                        {
+                            bool canScroll = e.Delta > 0
+                                ? sv.VerticalOffset > 0
+                                : sv.VerticalOffset < sv.ScrollableHeight;
+                            if (canScroll) return;
+                        }
                     }
 
                     // 【核心修复】必须先判断它是不是 Visual 或 Visual3D 才能往上找，否则会直接崩溃
@@ -307,6 +319,19 @@ namespace WpfJavaLauncher
             }
 
             e.Handled = true;
+        }
+
+        /// <summary>向下递归找控件内部的 ScrollViewer（ListBox 的内部滚动容器）</summary>
+        private static ScrollViewer? FindChildScrollViewer(DependencyObject parent)
+        {
+            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+                if (child is ScrollViewer sv) return sv;
+                var found = FindChildScrollViewer(child);
+                if (found != null) return found;
+            }
+            return null;
         }
 
         #endregion

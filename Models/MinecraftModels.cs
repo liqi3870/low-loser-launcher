@@ -23,6 +23,7 @@ namespace WpfJavaLauncher
         public string id { get; set; } = string.Empty;
         public string type { get; set; } = string.Empty;
         public string url { get; set; } = string.Empty;
+        public DateTime releaseTime { get; set; }
     }
 
     // ===== 版本 JSON（versions/xxx/xxx.json） =====

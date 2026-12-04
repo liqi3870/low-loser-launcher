@@ -9,9 +9,19 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 
 namespace WpfJavaLauncher.Views
 {
+    /// <summary>版本列表展示项（折叠列表与最新版本卡片共用）</summary>
+    public class VersionDisplayItem
+    {
+        public string Id { get; set; } = "";
+        public string ReleaseTime { get; set; } = "";
+        public string Type { get; set; } = ""; // release / snapshot / old_alpha / old_beta
+    }
+
     /// <summary>
     /// 下载页：原版下载、Fabric/NeoForge 一键安装、整合包导入。
     /// 所有下载逻辑从 MainWindow 迁出，逻辑原样保留，仅修复迁移中发现的 bug。
@@ -22,13 +32,15 @@ namespace WpfJavaLauncher.Views
         private bool _isDownloading;
         private int _downloadThreads = 15;
 
+        // ===== 版本选择状态 =====
+        private readonly List<VersionDisplayItem> _allVersions = new();
+        private string _selectedVersion = "";
+        private bool _versionsLoaded;
+
         public DownloadView(LauncherContext ctx)
         {
             _ctx = ctx;
             InitializeComponent();
-
-            VersionCombo.Items.Add("1.12.2");
-            VersionCombo.SelectedIndex = 0;
 
             // 读取保存的下载源配置
             string savedSource = _ctx.Settings.DownloadSource;
@@ -53,6 +65,16 @@ namespace WpfJavaLauncher.Views
             NeoForgeBtn.Click += NeoForgeBtn_Click;
             ImportModpackBtn.Click += ImportModpackBtn_Click;
             SourceCombo.SelectionChanged += SourceCombo_SelectionChanged;
+
+            // 首次显示时自动拉取在线版本列表（弹窗打开即有内容，不用先点刷新）
+            Loaded += DownloadView_Loaded;
+        }
+
+        private async void DownloadView_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (_versionsLoaded) return;
+            _versionsLoaded = true;
+            await LoadVersionsAsync();
         }
 
         #region 工具
@@ -95,6 +117,10 @@ namespace WpfJavaLauncher.Views
         #region 版本列表
 
         private async void FetchVersionsBtn_Click(object sender, RoutedEventArgs e)
+            => await LoadVersionsAsync();
+
+        /// <summary>拉取在线版本清单，分流到正式版/预览版/远古版三个折叠列表，并填充最新版本卡片</summary>
+        private async Task LoadVersionsAsync()
         {
             try
             {
@@ -104,28 +130,109 @@ namespace WpfJavaLauncher.Views
                 var manifest = JsonSerializer.Deserialize<VersionManifest>(manifestJson,
                     new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
 
-                if (manifest?.versions != null)
+                if (manifest?.versions == null)
                 {
-                    VersionCombo.Items.Clear();
-                    foreach (var v in manifest.versions)
-                    {
-                        if (v.type == "release")
-                        {
-                            VersionCombo.Items.Add(v.id);
-                        }
-                    }
-
-                    if (VersionCombo.Items.Count > 0)
-                    {
-                        VersionCombo.SelectedIndex = 0;
-                    }
-                    SetDownloadStatus($"成功获取 {VersionCombo.Items.Count} 个版本。");
+                    SetDownloadStatus("获取版本列表失败：返回数据为空。");
+                    return;
                 }
+
+                _allVersions.Clear();
+                ReleaseListBox.Items.Clear();
+                SnapshotListBox.Items.Clear();
+                OldListBox.Items.Clear();
+
+                int releaseCount = 0, snapshotCount = 0, oldCount = 0;
+                foreach (var v in manifest.versions)
+                {
+                    var item = new VersionDisplayItem
+                    {
+                        Id = v.id,
+                        ReleaseTime = v.releaseTime == default ? "" : v.releaseTime.ToString("yyyy/MM/dd HH:mm"),
+                        Type = v.type
+                    };
+                    _allVersions.Add(item);
+
+                    if (v.type == "release") { ReleaseListBox.Items.Add(item); releaseCount++; }
+                    else if (v.type == "snapshot") { SnapshotListBox.Items.Add(item); snapshotCount++; }
+                    else { OldListBox.Items.Add(item); oldCount++; } // old_alpha / old_beta
+                }
+
+                // 没有内容的分类直接隐藏，避免空面板占地方
+                OldExpander.Visibility = oldCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+                SnapshotExpander.Visibility = snapshotCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+                // 顶部最新版本卡片
+                var latestRelease = _allVersions.FirstOrDefault(x => x.Type == "release");
+                if (latestRelease != null)
+                {
+                    LatestReleaseVersion.Text = latestRelease.Id;
+                    LatestReleaseTime.Text = $"最新正式版 · {latestRelease.ReleaseTime}";
+                    LatestReleasePanel.Tag = latestRelease.Id;
+                }
+
+                var latestSnapshot = _allVersions.FirstOrDefault(x => x.Type == "snapshot");
+                if (latestSnapshot != null)
+                {
+                    LatestSnapshotVersion.Text = latestSnapshot.Id;
+                    LatestSnapshotTime.Text = $"最新预览版 · {latestSnapshot.ReleaseTime}";
+                    LatestSnapshotPanel.Tag = latestSnapshot.Id;
+                }
+
+                // 默认选中最新正式版（用户不动也能直接下载），但不覆盖用户已有的手动选择
+                if (string.IsNullOrEmpty(_selectedVersion) && latestRelease != null)
+                    SelectVersion(latestRelease.Id);
+
+                SetDownloadStatus($"成功获取 {_allVersions.Count} 个版本（正式版 {releaseCount}、预览版 {snapshotCount}、远古版 {oldCount}）。");
             }
             catch (Exception ex)
             {
-                SetDownloadStatus($"获取版本失败：{ex.Message}");
+                // 失败的“加载中…”不能一直挂着，给明确提示
+                LatestReleaseVersion.Text = "获取失败";
+                LatestReleaseTime.Text = "检查网络后点右上角刷新重试";
+                LatestSnapshotVersion.Text = "获取失败";
+                LatestSnapshotTime.Text = "检查网络后点右上角刷新重试";
+                SetDownloadStatus($"获取版本失败：{ex.Message}（可点右上角「刷新」重试）");
             }
+        }
+
+        /// <summary>三个列表共用一个选择逻辑，选中时互斥取消并同步“当前选择”</summary>
+        private void VersionList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (sender is not ListBox listBox || listBox.SelectedItem is not VersionDisplayItem item)
+                return;
+
+            // 互斥：取消其它两个列表的选中态
+            foreach (var other in new[] { ReleaseListBox, SnapshotListBox, OldListBox })
+            {
+                if (!ReferenceEquals(other, listBox) && other.SelectedItem != null)
+                    other.SelectedItem = null;
+            }
+
+            SelectVersion(item.Id);
+        }
+
+        /// <summary>点击最新版本卡片（正式版/预览版）</summary>
+        private void LatestPanel_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is FrameworkElement fe && fe.Tag is string versionId && !string.IsNullOrEmpty(versionId))
+            {
+                // 手动点卡片时清空列表选中态，避免两处高亮
+                ReleaseListBox.SelectedItem = null;
+                SnapshotListBox.SelectedItem = null;
+                OldListBox.SelectedItem = null;
+                SelectVersion(versionId);
+            }
+        }
+
+        /// <summary>统一更新当前选择：文字提示 + 最新卡片的选中高亮</summary>
+        private void SelectVersion(string versionId)
+        {
+            _selectedVersion = versionId;
+            SelectedVersionText.Text = $"当前选择：{versionId}";
+
+            var highlight = new SolidColorBrush(Color.FromRgb(0xE5, 0xF0, 0xFF));
+            LatestReleasePanel.Background = (LatestReleasePanel.Tag as string) == versionId ? highlight : Brushes.Transparent;
+            LatestSnapshotPanel.Background = (LatestSnapshotPanel.Tag as string) == versionId ? highlight : Brushes.Transparent;
         }
 
         #endregion
@@ -198,7 +305,13 @@ namespace WpfJavaLauncher.Views
 
         private async Task DownloadMinecraft()
         {
-            string originalVersion = VersionCombo.SelectedItem?.ToString() ?? "1.12.2";
+            // 版本来自折叠列表 / 最新版本卡片的选择
+            string originalVersion = _selectedVersion;
+            if (string.IsNullOrEmpty(originalVersion))
+            {
+                SetDownloadStatus("请先在上方列表或最新版本卡片中选择一个版本。");
+                return;
+            }
 
             // 获取用户填写的自定义版本名
             string customName = CustomVersionNameBox?.Text?.Trim() ?? "";

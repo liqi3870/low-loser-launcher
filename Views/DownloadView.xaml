@@ -6,83 +6,322 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/Themes/Resources.xaml"/>
             </ResourceDictionary.MergedDictionaries>
+
+            <!-- Mac 风格的折叠面板：半透明白卡片 + 大圆角 + 柔和阴影 -->
+            <Style x:Key="MacExpanderStyle" TargetType="Expander">
+                <Setter Property="Margin" Value="0,0,0,10"/>
+                <Setter Property="Background" Value="#D9FFFFFF"/>
+                <Setter Property="BorderBrush" Value="#66FFFFFF"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Expander">
+                            <Border Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="16" Padding="16,10">
+                                <Border.Effect>
+                                    <DropShadowEffect Color="#0F172A" Opacity="0.06" BlurRadius="18" ShadowDepth="3"/>
+                                </Border.Effect>
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <!-- 头部：整行可点，箭头旋转 -->
+                                    <ToggleButton x:Name="HeaderSite"
+                                                  IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                                  Content="{TemplateBinding Header}"
+                                                  Foreground="#1E293B" FontSize="15" FontWeight="Bold"
+                                                  HorizontalAlignment="Stretch" Cursor="Hand">
+                                        <ToggleButton.Template>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border x:Name="headBg" Background="Transparent" CornerRadius="8" Padding="4,6">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <ContentPresenter VerticalAlignment="Center"/>
+                                                        <TextBlock x:Name="Arrow" Grid.Column="1" Text="&#xE70D;"
+                                                                   FontFamily="Segoe MDL2 Assets" Foreground="#64748B"
+                                                                   FontSize="11" VerticalAlignment="Center"
+                                                                   RenderTransformOrigin="0.5,0.5"/>
+                                                    </Grid>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="headBg" Property="Background" Value="#0F000000"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="Arrow" Property="RenderTransform">
+                                                            <Setter.Value>
+                                                                <RotateTransform Angle="180"/>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </ToggleButton.Template>
+                                    </ToggleButton>
+
+                                    <ContentPresenter x:Name="ExpandSite" Grid.Row="1"
+                                                      Visibility="Collapsed" Margin="0,10,0,2"/>
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsExpanded" Value="True">
+                                    <Setter TargetName="ExpandSite" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- 版本列表项：圆角悬停 + 选中浅蓝，Mac 手感 -->
+            <Style x:Key="VersionListItemStyle" TargetType="ListBoxItem">
+                <Setter Property="Margin" Value="0,1"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="bd" Background="Transparent" CornerRadius="8" Padding="10,6">
+                                <ContentPresenter/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="bd" Property="Background" Value="#F1F5F9"/>
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="bd" Property="Background" Value="#E5F0FF"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- 最新版本行外观（代码里切换背景做选中高亮） -->
+            <Style x:Key="LatestRowStyle" TargetType="Border">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="CornerRadius" Value="12"/>
+                <Setter Property="Padding" Value="10,8"/>
+                <Setter Property="Margin" Value="0,2"/>
+                <Setter Property="Cursor" Value="Hand"/>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="5">
-        <ScrollViewer.Resources>
-            <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}"/>
-        </ScrollViewer.Resources>
-        <StackPanel Orientation="Vertical">
-        <!-- 标题 -->
-        <TextBlock Text="下载游戏" Style="{StaticResource PageTitle}"/>
+    <!-- 两段式：上方内容可滚动，底部操作卡固定在视口底部（按钮永远可见） -->
+    <Grid Margin="0,0,12,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
 
-        <!-- 说明 -->
-        <TextBlock Text="下载原版客户端及依赖库，自动保存到 .minecraft/versions/。建议保持网络畅通，下载较慢请耐心等待。"
-                   Foreground="#64748B" Margin="0,0,0,15" TextWrapping="Wrap"/>
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      Padding="5,0,5,0">
+            <ScrollViewer.Resources>
+                <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}"/>
+            </ScrollViewer.Resources>
 
-        <!-- 1. 版本下拉框 -->
-        <TextBlock Text="选择版本" Style="{StaticResource FieldLabel}"/>
-        <ComboBox x:Name="VersionCombo" HorizontalAlignment="Stretch" Margin="0,0,0,15" FontSize="13"/>
+            <StackPanel Orientation="Vertical">
+                <TextBlock Text="下载游戏" Style="{StaticResource PageTitle}"/>
+                <TextBlock Text="下载原版客户端及依赖库，自动保存到 .minecraft/versions/。单击版本即可选择，安装器类功能会基于你本地已有的原版。"
+                           Foreground="#64748B" Margin="0,0,0,12" TextWrapping="Wrap"/>
 
-        <!-- 2. 获取在线版本列表按钮 -->
-        <Button x:Name="FetchVersionsBtn" Content="获取在线版本列表" HorizontalAlignment="Left"
-                Margin="0,0,0,20" Padding="15,6,15,6" FontSize="13"
-                Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1"
-                BorderThickness="1" Style="{StaticResource SecondaryButton}"/>
+                <!-- ============ 最新版本推荐卡 ============ -->
+                <Border Background="#D9FFFFFF" BorderBrush="#66FFFFFF" BorderThickness="1"
+                        CornerRadius="16" Padding="18,12" Margin="0,0,0,12">
+                    <Border.Effect>
+                        <DropShadowEffect Color="#0F172A" Opacity="0.06" BlurRadius="18" ShadowDepth="3"/>
+                    </Border.Effect>
+                    <StackPanel>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="最新版本" FontSize="15" FontWeight="Bold" Foreground="#1E293B"
+                                       VerticalAlignment="Center"/>
+                            <Button x:Name="FetchVersionsBtn" Grid.Column="1" Content="🔄 刷新"
+                                    Style="{StaticResource SecondaryButton}" Padding="12,4" FontSize="12"
+                                    Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="1"/>
+                        </Grid>
 
-        <!-- 下载源选择 -->
-        <TextBlock Text="下载源 (官方源更稳定)" Style="{StaticResource FieldLabel}"/>
-        <ComboBox x:Name="SourceCombo" HorizontalAlignment="Stretch" Margin="0,0,0,15" FontSize="13">
-            <ComboBoxItem Content="Mojang 官方源 (直连)" Tag="official" IsSelected="True"/>
-            <ComboBoxItem Content="BMCLAPI 镜像 (国内推荐)" Tag="bmclapi"/>
-        </ComboBox>
+                        <!-- 最新正式版 -->
+                        <Border x:Name="LatestReleasePanel" Style="{StaticResource LatestRowStyle}"
+                                MouseLeftButtonUp="LatestPanel_Click">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="48"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Width="36" Height="36" Background="#DCFCE7" CornerRadius="9"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="⛏️" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock x:Name="LatestReleaseVersion" Text="加载中…" FontSize="15"
+                                               FontWeight="SemiBold" Foreground="#1E293B"/>
+                                    <TextBlock x:Name="LatestReleaseTime" Text="最新正式版" FontSize="12"
+                                               Foreground="#64748B" Margin="0,1,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
 
-        <!-- 3. 线程数设置 -->
-        <TextBlock Text="Assets 下载线程数 (默认 15)" Style="{StaticResource FieldLabel}"/>
-        <TextBox x:Name="ThreadCountBox" Text="15" Margin="0,0,0,15" FontSize="13"/>
+                        <!-- 最新预览版 -->
+                        <Border x:Name="LatestSnapshotPanel" Style="{StaticResource LatestRowStyle}"
+                                MouseLeftButtonUp="LatestPanel_Click">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="48"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Width="36" Height="36" Background="#FEF3C7" CornerRadius="9"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="🧪" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock x:Name="LatestSnapshotVersion" Text="加载中…" FontSize="15"
+                                               FontWeight="SemiBold" Foreground="#1E293B"/>
+                                    <TextBlock x:Name="LatestSnapshotTime" Text="最新预览版" FontSize="12"
+                                               Foreground="#64748B" Margin="0,1,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </Border>
 
-        <!-- 3.5 自定义版本名 -->
-        <TextBlock Text="自定义版本名 (留空则使用原版名称)" Style="{StaticResource FieldLabel}"/>
-        <TextBox x:Name="CustomVersionNameBox" Text="" Margin="0,0,0,20" FontSize="13"/>
+                <!-- ============ 版本折叠列表 ============ -->
+                <Expander x:Name="ReleaseExpander" Header="正式版" IsExpanded="True"
+                          Style="{StaticResource MacExpanderStyle}">
+                    <ListBox x:Name="ReleaseListBox" BorderThickness="0" Background="Transparent"
+                             Height="240" ItemContainerStyle="{StaticResource VersionListItemStyle}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="VersionList_SelectionChanged">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Id}" FontSize="14" Foreground="#1E293B"/>
+                                    <TextBlock Text="{Binding ReleaseTime}" FontSize="11" Foreground="#94A3B8"
+                                               Margin="0,1,0,0"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Expander>
 
-        <!-- 4. 下载按钮 -->
-        <Button x:Name="DownloadBtn" Content="开始下载" Style="{StaticResource PrimaryButton}"
-                HorizontalAlignment="Stretch" Margin="0,0,0,15" Padding="10,12,10,12"
-                FontSize="16" Height="48" Background="{DynamicResource ThemePrimary}"/>
+                <Expander x:Name="SnapshotExpander" Header="预览版" Style="{StaticResource MacExpanderStyle}">
+                    <ListBox x:Name="SnapshotListBox" BorderThickness="0" Background="Transparent"
+                             Height="200" ItemContainerStyle="{StaticResource VersionListItemStyle}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="VersionList_SelectionChanged">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Id}" FontSize="14" Foreground="#1E293B"/>
+                                    <TextBlock Text="{Binding ReleaseTime}" FontSize="11" Foreground="#94A3B8"
+                                               Margin="0,1,0,0"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Expander>
 
-        <!-- 5. 一键安装 Fabric -->
-        <Button x:Name="FabricBtn" Content="一键安装 Fabric 加载器" Style="{StaticResource PrimaryButton}"
-                HorizontalAlignment="Stretch" Margin="0,0,0,15" Padding="10,10,10,10"
-                FontSize="14" Height="40" Background="#64748B"/>
+                <Expander x:Name="OldExpander" Header="远古版" Style="{StaticResource MacExpanderStyle}">
+                    <ListBox x:Name="OldListBox" BorderThickness="0" Background="Transparent"
+                             Height="160" ItemContainerStyle="{StaticResource VersionListItemStyle}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="VersionList_SelectionChanged">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Id}" FontSize="14" Foreground="#1E293B"/>
+                                    <TextBlock Text="{Binding ReleaseTime}" FontSize="11" Foreground="#94A3B8"
+                                               Margin="0,1,0,0"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Expander>
+            </StackPanel>
+        </ScrollViewer>
 
-        <!-- 5.5 一键安装 Quilt -->
-        <Button x:Name="QuiltBtn" Content="一键安装 Quilt 加载器" Style="{StaticResource PrimaryButton}"
-                HorizontalAlignment="Stretch" Margin="0,0,0,15" Padding="10,10,10,10"
-                FontSize="14" Height="40" Background="#10B981"/>
+        <!-- ============ 底部固定：参数与操作 ============ -->
+        <Border Grid.Row="1" Background="#D9FFFFFF" BorderBrush="#66FFFFFF" BorderThickness="1"
+                CornerRadius="16" Padding="18,14" Margin="5,10,5,12">
+            <Border.Effect>
+                <DropShadowEffect Color="#0F172A" Opacity="0.06" BlurRadius="18" ShadowDepth="3"/>
+            </Border.Effect>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
 
-        <!-- 6. 一键安装 NeoForge -->
-        <Button x:Name="NeoForgeBtn" Content="一键半自动安装 NeoForge" Style="{StaticResource PrimaryButton}"
-                HorizontalAlignment="Stretch" Margin="0,0,0,15" Padding="10,10,10,10"
-                FontSize="14" Height="40" Background="#8B5CF6" Visibility="Collapsed"/>
+                <!-- 下载源 -->
+                <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,8,10">
+                    <TextBlock Text="下载源" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="SourceCombo" Height="36" FontSize="13">
+                        <ComboBoxItem Content="Mojang 官方源 (直连)" Tag="official" IsSelected="True"/>
+                        <ComboBoxItem Content="BMCLAPI 镜像 (国内推荐)" Tag="bmclapi"/>
+                    </ComboBox>
+                </StackPanel>
 
-        <!-- 7. 导入整合包 -->
-        <Button x:Name="ImportModpackBtn" Content="导入整合包 (.mrpack ,.zip目前不支持)" Style="{StaticResource PrimaryButton}"
-                HorizontalAlignment="Stretch" Margin="0,0,0,15" Padding="10,10,10,10"
-                FontSize="14" Height="40" Background="#EC4899"/>
+                <!-- 线程数 -->
+                <StackPanel Grid.Row="0" Grid.Column="1" Margin="8,0,8,10">
+                    <TextBlock Text="Assets 下载线程数" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="ThreadCountBox" Text="15" Height="36" FontSize="13"/>
+                </StackPanel>
 
-        <!-- 8. 进度条 -->
-        <ProgressBar x:Name="DownloadProgress" HorizontalAlignment="Stretch" Height="10"
-                     Margin="0,0,0,10" Minimum="0" Maximum="100" Value="0"
-                     Foreground="#2563EB"/>
+                <!-- 自定义版本名 -->
+                <StackPanel Grid.Row="0" Grid.Column="2" Margin="8,0,0,10">
+                    <TextBlock Text="自定义版本名 (可选)" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="CustomVersionNameBox" Height="36" FontSize="13"/>
+                </StackPanel>
 
-        <!-- 【新增】取消下载按钮 -->
-        <Button x:Name="CancelDownloadBtn" Content="🛑 取消下载" Style="{StaticResource PrimaryButton}"
-                HorizontalAlignment="Left" Margin="0,0,0,10" Padding="20,8"
-                Background="#DC2626" Foreground="White" Visibility="Collapsed"/>
+                <!-- 当前选择 -->
+                <TextBlock x:Name="SelectedVersionText" Grid.Row="1" Grid.ColumnSpan="3"
+                           Text="当前选择：未选择版本" FontSize="13" FontWeight="SemiBold"
+                           Foreground="#1E293B" Margin="2,0,0,10" TextTrimming="CharacterEllipsis"/>
 
-        <!-- 9. 状态文本 -->
-        <TextBlock x:Name="DownloadStatus" Foreground="#64748B" TextWrapping="Wrap" FontSize="13"/>
-        </StackPanel>
-    </ScrollViewer>
+                <!-- 操作按钮 -->
+                <WrapPanel Grid.Row="2" Grid.ColumnSpan="3">
+                    <Button x:Name="DownloadBtn" Content="开始下载" Style="{StaticResource PrimaryButton}"
+                            Margin="0,0,8,8" Padding="20,9" FontSize="14"
+                            Background="{DynamicResource ThemePrimary}"/>
+                    <Button x:Name="CancelDownloadBtn" Content="🛑 取消下载" Style="{StaticResource PrimaryButton}"
+                            Margin="0,0,8,8" Padding="16,9" FontSize="14"
+                            Background="#DC2626" Visibility="Collapsed"/>
+                    <Button x:Name="FabricBtn" Content="安装 Fabric" Style="{StaticResource PrimaryButton}"
+                            Margin="0,0,8,8" Padding="16,9" FontSize="14" Background="#64748B"/>
+                    <Button x:Name="QuiltBtn" Content="安装 Quilt" Style="{StaticResource PrimaryButton}"
+                            Margin="0,0,8,8" Padding="16,9" FontSize="14" Background="#10B981"/>
+                    <Button x:Name="NeoForgeBtn" Content="安装 NeoForge" Style="{StaticResource PrimaryButton}"
+                            Margin="0,0,8,8" Padding="16,9" FontSize="14" Background="#8B5CF6"
+                            Visibility="Collapsed"/>
+                    <Button x:Name="ImportModpackBtn" Content="导入整合包 (.mrpack)" Style="{StaticResource PrimaryButton}"
+                            Margin="0,0,0,8" Padding="16,9" FontSize="14" Background="#EC4899"/>
+                </WrapPanel>
+
+                <!-- 进度与状态 -->
+                <StackPanel Grid.Row="3" Grid.ColumnSpan="3" Margin="0,2,0,0">
+                    <ProgressBar x:Name="DownloadProgress" Height="8" Minimum="0" Maximum="100" Value="0"
+                                 Background="#E2E8F0" Foreground="#2563EB" BorderThickness="0"/>
+                    <TextBlock x:Name="DownloadStatus" Text="准备就绪" Foreground="#64748B"
+                               TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
 </UserControl>
