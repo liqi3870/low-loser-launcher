@@ -94,8 +94,12 @@ namespace WpfJavaLauncher
             // 扫描系统 Java（异步探测版本，不阻塞 UI），扫描完广播给各页面刷新下拉框
             _ = InitializeJavaAsync();
 
-            // 关闭窗口时保存配置
-            this.Closing += (s, e) => _launchView.SaveSettings();
+            // 关闭窗口时保存配置（先移交焦点，让「玩家名字」这类 LostFocus 绑定的输入框把最新内容提交上来）
+            this.Closing += (s, e) =>
+            {
+                Keyboard.ClearFocus();
+                _launchView.SaveSettings();
+            };
 
             // ==========================================
             // 动画控制逻辑（读取配置）

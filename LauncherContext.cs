@@ -52,6 +52,12 @@ namespace WpfJavaLauncher
         // 全局设置
         public AppSettings Settings { get; private set; } = new();
 
+        /// <summary>
+        /// 启动页玩家名字的实时取值器：由 LaunchViewModel 注入。
+        /// 这样任何页面点「保存设置」时，都能把启动页上最新的玩家名字一起写进配置。
+        /// </summary>
+        public Func<string?>? PlayerNameProvider { get; set; }
+
         // 背景变化事件
         public event Action? BackgroundChanged;
         public void ApplyBackground() => BackgroundChanged?.Invoke();
@@ -76,6 +82,13 @@ namespace WpfJavaLauncher
         {
             try
             {
+                // 先把启动页当前填写的玩家名字同步进来，再落盘
+                string? liveName = PlayerNameProvider?.Invoke()?.Trim();
+                if (!string.IsNullOrEmpty(liveName))
+                    Settings.Username = liveName;
+                else if (string.IsNullOrWhiteSpace(Settings.Username))
+                    Settings.Username = "Player";
+
                 string json = System.Text.Json.JsonSerializer.Serialize(Settings, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
                 System.IO.File.WriteAllText(GetSettingsPath(), json);
             }

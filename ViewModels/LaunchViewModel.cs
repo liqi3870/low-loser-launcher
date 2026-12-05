@@ -42,6 +42,9 @@ namespace WpfJavaLauncher.ViewModels
             _ctx.VersionsChanged += RefreshLaunchVersionCombo;
             _ctx.JavaApplied += ApplyJava;
 
+            // 让任何页面的「保存设置」都能带上启动页最新的玩家名字
+            _ctx.PlayerNameProvider = () => Username;
+
             // 命令
             StartGameCommand = new RelayCommand(StartGame, () => !_ctx.IsLaunching);
             CancelLaunchCommand = new RelayCommand(CancelLaunch);
@@ -128,7 +131,7 @@ namespace WpfJavaLauncher.ViewModels
             {
                 if (Set(ref _username, value))
                 {
-                    _ctx.Settings.Username = value;
+                    _ctx.Settings.Username = (value ?? "").Trim();
                     SaveSettings();
                 }
             }
@@ -310,7 +313,13 @@ namespace WpfJavaLauncher.ViewModels
 
             var config = LoadInstanceConfig(version);
             Memory = config.MaxMemory;
-            Username = config.PlayerName;
+
+            // 实例里没单独存玩家名字（空 / 默认占位 "Player"）时沿用全局设置，
+            // 否则切换版本会把用户在启动页填的名字重置掉
+            string instanceName = config.PlayerName?.Trim() ?? "";
+            if (!string.IsNullOrEmpty(instanceName) && instanceName != "Player")
+                Username = instanceName;
+
             CustomJvm = config.CustomJvmArgs;
 
             if (!string.IsNullOrEmpty(config.Language))
@@ -871,7 +880,12 @@ namespace WpfJavaLauncher.ViewModels
                 var settings = preloadedSettings ?? LoadSettings();
                 settings.LastVersion = Version ?? "";
                 settings.LastJava = _ctx.SelectedJava ?? "";
-                settings.Username = Username?.Trim() ?? "Player";
+
+                // 玩家名字：留空时写回默认值，保证磁盘上的配置和界面一致
+                string playerName = Username?.Trim() ?? "";
+                settings.Username = string.IsNullOrEmpty(playerName) ? "Player" : playerName;
+                _ctx.Settings.Username = settings.Username;
+
                 settings.Memory = Memory?.Trim() ?? "4";
                 string json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(_settingsPath, json);
