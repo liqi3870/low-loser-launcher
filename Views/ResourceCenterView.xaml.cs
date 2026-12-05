@@ -29,7 +29,7 @@ namespace WpfJavaLauncher.Views
         private string _currentLoader = "fabric";
         private string _currentVersion = "";
         private int _currentPage = 0;
-        private const int PAGE_SIZE = 20;
+        private const int PAGE_SIZE = 21;
         private string _lastQuery = "";
         private bool _hasNextPage = false;
 
@@ -576,7 +576,7 @@ namespace WpfJavaLauncher.Views
                         {
                             try
                             {
-                                await _ctx.DownloadService.DownloadFileWithRetryAsync(downloadUrl, savePath, externalToken: token);
+                                await _ctx.DownloadService.DownloadFileSmartAsync(downloadUrl, savePath, null, targetFile.size, null, token);
 
                                 Dispatcher.Invoke(() =>
                                 {

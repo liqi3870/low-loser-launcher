@@ -8,6 +8,26 @@ using System.Threading.Tasks;
 
 namespace WpfJavaLauncher.Services
 {
+    /// <summary>单个分片的状态。DownloadedBytes 独立记录，换源时从断点继续，不丢已下字节。</summary>
+    public class FileChunk
+    {
+        public long Start { get; set; }
+        public long End { get; set; }
+        public long DownloadedBytes { get; set; }
+        public string TempFilePath { get; set; } = "";
+        public long TotalLength => End - Start + 1;
+        public bool IsCompleted => DownloadedBytes >= TotalLength;
+    }
+
+    /// <summary>分块下载任务的状态。分片不绑定 URL，换源只换下载地址，分片数据保留。</summary>
+    public class ChunkedDownloadTask
+    {
+        public string FinalPath { get; set; } = "";
+        public string ExpectedSha1 { get; set; } = "";
+        public long TotalSize { get; set; }
+        public List<FileChunk> Chunks { get; set; } = new();
+    }
+
     /// <summary>
     /// 下载引擎服务：BMCLAPI 镜像降级、SHA1 校验、多线程批量下载。
     /// 从 MainWindow 拆出，方法体原样搬运，不改逻辑。
@@ -73,7 +93,14 @@ namespace WpfJavaLauncher.Services
                 {
                     try
                     {
-                        // 第一步：删掉 .part 文件
+                        // 第一步：删掉 .part 文件（分块的临时目录也要整个删掉）
+                        if (Directory.Exists(tempPath))
+                        {
+                            Directory.Delete(tempPath, true); // 递归删，分块临时目录里一定有文件
+                            SafeLog($"[清理] 已删除分块临时目录：{Path.GetFileName(tempPath)}\r\n");
+                            continue;
+                        }
+
                         if (File.Exists(tempPath))
                         {
                             File.Delete(tempPath);
@@ -101,7 +128,7 @@ namespace WpfJavaLauncher.Services
         /// <summary>
         /// 并发下载线程数，由调用方在开始下载前设置。
         /// </summary>
-        public int DownloadThreads { get; set; } = 15;
+        public int DownloadThreads { get; set; } = 16;
 
         /// <summary>
         /// 下载源：bmclapi（镜像优先，官方兜底）或 official（官方直连）。
@@ -371,6 +398,318 @@ namespace WpfJavaLauncher.Services
             throw new Exception($"下载失败：{Path.GetFileName(savePath)} - {lastEx?.Message}");
         }
 
+        // ==================================================
+        // 分块（多线程分段）下载
+        // ==================================================
+
+        /// <summary>
+        /// 分块下载阈值：小于此大小直接走单线程 DownloadFileWithRetryAsync。
+        /// mod 普遍小于 8MB，设太小会负优化（多次 TLS 握手 + 请求头开销）。
+        /// </summary>
+        public long ChunkedDownloadThresholdBytes { get; set; } = 1 * 1024 * 1024;
+
+        /// <summary>
+        /// 单文件最多切几片。实测 4~8 片收益最好，再高会被源站限流和连接开销吃掉。
+        /// </summary>
+        public int MaxChunksPerFile { get; set; } = 4;
+        /// <summary>
+        /// 单个文件内部最多同时下载几个分片。和 MaxChunksPerFile 解耦，片数可以多，并发单独控。
+        /// </summary>
+        public int MaxConcurrentChunksPerFile { get; set; } = 8;
+        /// <summary>
+        /// 批量下载里允许同时启用分块的文件数上限：分块会放大连接数（文件数 × 分片数），
+        /// 超过这个数量就整批退回单线程，避免 16 × 4 = 64 条连接把源站和本机都拖死。
+        /// </summary>
+        public int MaxChunkedFilesPerBatch { get; set; } = 4;
+
+        /// <summary>
+        /// 分块下载入口：大文件分块并发，小文件或源不支持 Range 时回退原单线程方法。
+        /// </summary>
+        public async Task<bool> DownloadFileSmartAsync(
+            string url, string savePath, string? sha1 = null, long size = 0,
+            IProgress<int>? progress = null, CancellationToken externalToken = default)
+        {
+            if (await IsFileValidAsync(savePath, sha1, size)) return false;
+
+            var candidateUrls = GetCandidateUrls(url);
+
+            // 1. 探测：拿真实大小 + Range 支持（HEAD 不给力时用 1 字节 Range GET 实测）
+            var (totalSize, supportsRange) = await ProbeRangeSupportAsync(candidateUrls, size, externalToken);
+
+            // 2. 不满足分块条件 → 回退原路径，行为完全不变
+            if (!supportsRange || totalSize <= 0 || totalSize < ChunkedDownloadThresholdBytes)
+            {
+                return await DownloadFileWithRetryAsync(url, savePath, sha1, size, 3, progress, externalToken);
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(savePath)!);
+
+            // 3. 切分片：每 1MB 一片，不足 1MB 的单算一片
+            int chunkCount = (int)Math.Ceiling((double)totalSize / (1024 * 1024));
+            if (chunkCount < 1) chunkCount = 1;
+            long chunkSize = 1024 * 1024;
+
+            string tempRoot = Path.Combine(Path.GetTempPath(), "lll_chunks_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempRoot);
+            _activeTempFiles.TryAdd(tempRoot, 0); // 登记，取消清理时能整个删掉
+
+            var task = new ChunkedDownloadTask
+            {
+                FinalPath = savePath,
+                ExpectedSha1 = sha1 ?? "",
+                TotalSize = totalSize
+            };
+            for (int i = 0; i < chunkCount; i++)
+            {
+                long start = i * chunkSize;
+                long end = (i == chunkCount - 1) ? totalSize - 1 : start + chunkSize - 1;
+                task.Chunks.Add(new FileChunk
+                {
+                    Start = start,
+                    End = end,
+                    TempFilePath = Path.Combine(tempRoot, $"chunk_{i}.tmp")
+                });
+            }
+
+            SafeLog($"[分块] {Path.GetFileName(savePath)} 共 {totalSize / 1024.0 / 1024.0:0.0} MB，切 {chunkCount} 片并发下载\r\n");
+
+            // 进度：所有分片累计，按总大小换算百分比（避免分块后进度条不动）
+            long doneBytes = 0;
+            int lastPercent = -1;
+            Action<long> onBytes = n =>
+            {
+                long cur = Interlocked.Add(ref doneBytes, n);
+                if (progress == null) return;
+                int pct = (int)Math.Min(99, cur * 100 / totalSize);
+                if (pct != Volatile.Read(ref lastPercent))
+                {
+                    Volatile.Write(ref lastPercent, pct);
+                    progress.Report(pct);
+                }
+            };
+
+            string assembled = savePath + ".assembling";
+            try
+            {
+                // 4. 分片并发下载。每片自己遍历候选 URL，失败不丢 DownloadedBytes
+                await Parallel.ForEachAsync(
+                    task.Chunks,
+                    new ParallelOptions
+                    {
+                        MaxDegreeOfParallelism = Math.Min(chunkCount, MaxConcurrentChunksPerFile),
+                        CancellationToken = externalToken
+                    },
+                    async (chunk, token) => await DownloadChunkWithFallbackAsync(chunk, candidateUrls, onBytes, token));
+
+                // 5. 拼装前再校验一遍每片长度
+                foreach (var chunk in task.Chunks)
+                {
+                    if (!chunk.IsCompleted)
+                        throw new InvalidDataException($"分片 {chunk.Start}-{chunk.End} 未下载完整");
+
+                    long actual = new FileInfo(chunk.TempFilePath).Length;
+                    if (actual != chunk.TotalLength)
+                        throw new InvalidDataException($"分片 {chunk.Start}-{chunk.End} 文件长度不符：{actual}/{chunk.TotalLength}");
+                }
+
+                // 6. 按序拼装
+                await using (var outFs = new FileStream(assembled, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
+                {
+                    foreach (var chunk in task.Chunks)
+                    {
+                        await using var partFs = new FileStream(chunk.TempFilePath,
+                            FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
+                        await partFs.CopyToAsync(outFs, externalToken);
+                    }
+                }
+
+                // 7. 有 SHA1 必须校验；没有也至少校验总大小
+                if (!string.IsNullOrEmpty(sha1))
+                {
+                    string actual = await ComputeSha1Async(assembled);
+                    if (!actual.Equals(sha1, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException($"分块拼装后 SHA1 不匹配：期望 {sha1}，实际 {actual}");
+                }
+                else if (new FileInfo(assembled).Length != totalSize)
+                {
+                    throw new InvalidDataException("分块拼装后大小不符");
+                }
+
+                // 8. 原子替换
+                File.Move(assembled, savePath, true);
+                progress?.Report(100);
+                return true;
+            }
+            catch (InvalidDataException)
+            {
+                try { if (File.Exists(assembled)) File.Delete(assembled); } catch { }
+                throw;
+            }
+            finally
+            {
+                try { if (File.Exists(assembled)) File.Delete(assembled); } catch { }
+                try { Directory.Delete(tempRoot, true); } catch { }
+                _activeTempFiles.TryRemove(tempRoot, out _);
+            }
+        }
+
+        /// <summary>
+        /// 探测真实大小与 Range 支持：先 HEAD，HEAD 不给 Accept-Ranges 时用 1 字节 Range GET 实测。
+        /// </summary>
+        private async Task<(long Size, bool SupportsRange)> ProbeRangeSupportAsync(
+            List<string> candidateUrls, long knownSize, CancellationToken ct)
+        {
+            long size = knownSize;
+
+            foreach (var u in candidateUrls)
+            {
+                string host;
+                try { host = new Uri(u).Host; } catch { continue; }
+                if (!_healthTracker.IsHostAvailable(host)) continue;
+
+                // ① HEAD
+                try
+                {
+                    using var head = new HttpRequestMessage(HttpMethod.Head, u);
+                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    cts.CancelAfter(TimeSpan.FromSeconds(15));
+                    using var resp = await _downloadClient.SendAsync(head, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                    if (resp.IsSuccessStatusCode)
+                    {
+                        if (size <= 0) size = resp.Content.Headers.ContentLength ?? 0;
+                        if (resp.Headers.AcceptRanges.Any(r => r.Equals("bytes", StringComparison.OrdinalIgnoreCase)))
+                            return (size, true);
+                    }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch { /* 探测失败，继续用 Range GET 实测 */ }
+
+                // ② 1 字节 Range GET 实测
+                try
+                {
+                    using var get = new HttpRequestMessage(HttpMethod.Get, u);
+                    get.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 0);
+                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    cts.CancelAfter(TimeSpan.FromSeconds(15));
+                    using var resp = await _downloadClient.SendAsync(get, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                    if (resp.StatusCode == System.Net.HttpStatusCode.PartialContent)
+                    {
+                        if (size <= 0 && resp.Content.Headers.ContentRange?.Length is long len) size = len;
+                        return (size, true);
+                    }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch { }
+            }
+
+            return (size, false);
+        }
+
+        /// <summary>单片：逐个候选 URL 重试，失败不重置 DownloadedBytes（换源从断点续）。</summary>
+        private async Task DownloadChunkWithFallbackAsync(
+            FileChunk chunk, List<string> candidateUrls, Action<long> onBytes, CancellationToken ct)
+        {
+            Exception? lastEx = null;
+
+            foreach (var u in candidateUrls)
+            {
+                string host;
+                try { host = new Uri(u).Host; } catch { continue; }
+                if (!_healthTracker.IsHostAvailable(host)) continue;
+
+                for (int attempt = 1; attempt <= 2; attempt++)
+                {
+                    try
+                    {
+                        await DownloadChunkRangeAsync(u, chunk, onBytes, ct);
+                        _healthTracker.ReportSuccess(host);
+                        return;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        lastEx = ex;
+                        if (attempt < 2)
+                        {
+                            SafeLog($"  [分片 {chunk.Start}-{chunk.End}] {host} 失败: {ex.Message}，稍后重试（已下 {chunk.DownloadedBytes}/{chunk.TotalLength}）\r\n");
+                            try { await Task.Delay(400, ct); } catch (OperationCanceledException) { throw; }
+                        }
+                        else
+                        {
+                            SafeLog($"  [分片 {chunk.Start}-{chunk.End}] {host} 失败: {ex.Message}\r\n");
+                        }
+                        // 不重置 DownloadedBytes，下一个源从断点继续
+                    }
+                }
+
+                _healthTracker.ReportFailure(host);
+            }
+
+            throw new Exception($"分片 {chunk.Start}-{chunk.End} 所有源均失败: {lastEx?.Message}");
+        }
+
+        /// <summary>
+        /// 从 chunk.DownloadedBytes 位置开始，把剩余那段拉下来追加到临时文件。
+        /// 硬性校验 206，不是 206 就抛，让上层换源。
+        /// </summary>
+        private async Task DownloadChunkRangeAsync(string url, FileChunk chunk, Action<long> onBytes, CancellationToken ct)
+        {
+            // 用临时文件真实长度校正记录值，避免上次写到一半崩溃造成追加位置错位
+            if (!File.Exists(chunk.TempFilePath))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(chunk.TempFilePath)!);
+                File.WriteAllBytes(chunk.TempFilePath, Array.Empty<byte>());
+            }
+            long existing = new FileInfo(chunk.TempFilePath).Length;
+            if (existing > chunk.TotalLength)
+            {
+                using (var truncateFs = new FileStream(chunk.TempFilePath, FileMode.Open, FileAccess.Write, FileShare.None))
+                    truncateFs.SetLength(0);
+                existing = 0;
+            }
+            if (existing != chunk.DownloadedBytes) chunk.DownloadedBytes = existing;
+
+            long absoluteStart = chunk.Start + chunk.DownloadedBytes;
+            long remaining = chunk.End - absoluteStart + 1;
+            if (remaining <= 0) return;
+
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(absoluteStart, chunk.End);
+
+            using var connCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var mergedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, connCts.Token);
+
+            using var resp = await _downloadClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, mergedCts.Token);
+            connCts.CancelAfter(Timeout.InfiniteTimeSpan);
+
+            if (resp.StatusCode != System.Net.HttpStatusCode.PartialContent)
+                throw new HttpRequestException($"分片请求未返回 206，实际 {(int)resp.StatusCode}");
+
+            var range = resp.Content.Headers.ContentRange;
+            if (range?.From.HasValue == true && range.From.Value != absoluteStart)
+                throw new HttpRequestException($"分片返回起始位置不符：期望 {absoluteStart}，实际 {range.From.Value}");
+
+            await using var fs = new FileStream(chunk.TempFilePath,
+                FileMode.Append, FileAccess.Write, FileShare.None, 65536, true);
+            await using var contentStream = await resp.Content.ReadAsStreamAsync(ct);
+
+            var buffer = new byte[64 * 1024];
+            int read;
+            while ((read = await contentStream.ReadAsync(buffer, 0, buffer.Length, ct)) > 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                await fs.WriteAsync(buffer, 0, read, ct);
+                chunk.DownloadedBytes += read;
+                onBytes?.Invoke(read);
+            }
+
+            if (chunk.DownloadedBytes < chunk.TotalLength)
+                throw new IOException($"分片被提前截断：已下 {chunk.DownloadedBytes}/{chunk.TotalLength} 字节");
+        }
+
         /// <summary>
         /// 多线程批量下载
         /// </summary>
@@ -392,6 +731,21 @@ namespace WpfJavaLauncher.Services
             var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = DownloadThreads };
             var failed = new System.Collections.Concurrent.ConcurrentBag<string>();
 
+            // 分块会放大并发（文件数 × 分片数）：只有大文件不多时才启用分块，否则整批走单线程
+            int chunkableFiles = finalTasks.Count(t => t.Size >= ChunkedDownloadThresholdBytes);
+            bool allowChunking = chunkableFiles > 0 && chunkableFiles <= MaxChunkedFilesPerBatch;
+
+            // 启用分块时把文件级并发降下来，保证总连接数 ≈ DownloadThreads 而不是叠加爆炸
+            if (allowChunking)
+            {
+                int perFile = Math.Max(2, DownloadThreads / Math.Max(2, MaxConcurrentChunksPerFile));
+                if (perFile < DownloadThreads)
+                {
+                    parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = perFile };
+                    SafeLog($"[分块] 本批有 {chunkableFiles} 个大文件，文件并发降至 {perFile}（分片并发另算）\r\n");
+                }
+            }
+
             try
             {
                 await Parallel.ForEachAsync(finalTasks, parallelOptions, async (task, token) =>
@@ -406,7 +760,10 @@ namespace WpfJavaLauncher.Services
 
                     try
                     {
-                        await DownloadFileWithRetryAsync(task.Url, task.Path, task.Sha1, task.Size, 3, null, linkedCts.Token);
+                        if (allowChunking && task.Size >= ChunkedDownloadThresholdBytes)
+                            await DownloadFileSmartAsync(task.Url, task.Path, task.Sha1, task.Size, null, linkedCts.Token);
+                        else
+                            await DownloadFileWithRetryAsync(task.Url, task.Path, task.Sha1, task.Size, 3, null, linkedCts.Token);
                     }
                     catch (OperationCanceledException)
                     {

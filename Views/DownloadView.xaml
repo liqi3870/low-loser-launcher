@@ -281,7 +281,7 @@
                 <!-- 线程数 -->
                 <StackPanel Grid.Row="0" Grid.Column="1" Margin="8,0,8,10">
                     <TextBlock Text="Assets 下载线程数" Style="{StaticResource FieldLabel}"/>
-                    <TextBox x:Name="ThreadCountBox" Text="15" Height="36" FontSize="13"/>
+                    <TextBox x:Name="ThreadCountBox" Height="36" FontSize="13"/>
                 </StackPanel>
 
                 <!-- 自定义版本名 -->

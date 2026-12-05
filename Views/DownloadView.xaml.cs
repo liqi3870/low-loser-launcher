@@ -30,7 +30,7 @@ namespace WpfJavaLauncher.Views
     {
         private readonly LauncherContext _ctx;
         private bool _isDownloading;
-        private int _downloadThreads = 15;
+        private int _downloadThreads = 16;
 
         // ===== 版本选择状态 =====
         private readonly List<VersionDisplayItem> _allVersions = new();
@@ -41,6 +41,9 @@ namespace WpfJavaLauncher.Views
         {
             _ctx = ctx;
             InitializeComponent();
+
+            // 用 DownloadService 的当前值回填线程数输入框，避免 XAML 写死和代码默认值不一致
+            ThreadCountBox.Text = _ctx.DownloadService.DownloadThreads.ToString();
 
             // 读取保存的下载源配置
             string savedSource = _ctx.Settings.DownloadSource;
@@ -255,7 +258,7 @@ namespace WpfJavaLauncher.Views
             {
                 if (!int.TryParse(ThreadCountBox.Text, out _downloadThreads) || _downloadThreads <= 0)
                 {
-                    _downloadThreads = 15;
+                    _downloadThreads = _ctx.DownloadService.DownloadThreads;
                 }
                 _ctx.DownloadService.DownloadThreads = _downloadThreads;
 
@@ -358,7 +361,7 @@ namespace WpfJavaLauncher.Views
             Directory.CreateDirectory(saveDir);
             var savePath = Path.Combine(saveDir, $"{finalVersionName}.jar");
 
-            await _ctx.DownloadService.DownloadFileWithRetryAsync(
+            await _ctx.DownloadService.DownloadFileSmartAsync(
                 jarUrl, savePath,
                 versionJson?.downloads?.client?.sha1,
                 versionJson?.downloads?.client?.size ?? 0);
