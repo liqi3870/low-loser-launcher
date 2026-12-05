@@ -80,11 +80,23 @@
                                     <ColumnDefinition Width="30"/>
                                 </Grid.ColumnDefinitions>
 
-                                <!-- 显示选中的文字 -->
-                                <ContentPresenter Grid.Column="0" Margin="{TemplateBinding Padding}"
+                                <!-- 显示选中的文字（不可编辑状态） -->
+                                <ContentPresenter x:Name="ContentSite" Grid.Column="0" Margin="{TemplateBinding Padding}"
                                                   VerticalAlignment="Center" HorizontalAlignment="Left"
                                                   Content="{TemplateBinding SelectionBoxItem}"
                                                   ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+
+                                <!-- 可编辑状态下的输入框（IsEditable="True" 时必须要有这个，否则不显示字） -->
+                                <TextBox x:Name="PART_EditableTextBox" Grid.Column="0" Margin="{TemplateBinding Padding}"
+                                         Background="Transparent" BorderThickness="0" VerticalAlignment="Center" HorizontalAlignment="Stretch"
+                                         Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}"
+                                         Visibility="Collapsed" Focusable="True">
+                                    <TextBox.Template>
+                                        <ControlTemplate TargetType="TextBox">
+                                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+                                        </ControlTemplate>
+                                    </TextBox.Template>
+                                </TextBox>
 
                                 <!-- 右侧的小箭头 -->
                                 <Path x:Name="arrow" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -147,6 +159,11 @@
                                 </Setter.Value>
                             </Setter>
                             <Setter TargetName="arrow" Property="Stroke" Value="#3B82F6"/>
+                        </Trigger>
+                                                <!-- 可编辑时，切换显示输入框 -->
+                        <Trigger Property="IsEditable" Value="True">
+                            <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="ContentSite" Property="Visibility" Value="Collapsed"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

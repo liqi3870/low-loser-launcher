@@ -85,7 +85,7 @@ namespace WpfJavaLauncher.Views
             };
         }
 
-        /// <summary>
+                /// <summary>
         /// 读取本地 .minecraft/versions 文件夹，填充版本下拉框。
         /// 优先展示已下载版本（倒序），无版本时兜底默认值。
         /// 会尝试多个路径查找 .minecraft（开发运行时 ProcessPath 在 bin 目录）。
@@ -124,8 +124,64 @@ namespace WpfJavaLauncher.Views
                     break;
                 }
             }
-        }
 
+            // 没找到任何 versions 目录：兜底填几个常用值，保证下拉框不是空的
+            if (foundVersionsDir == null)
+            {
+                foreach (var fallback in new[] { "1.21.1", "1.20.1", "1.19.2", "1.18.2", "1.16.5" })
+                    VersionCombo.Items.Add(fallback);
+                VersionCombo.SelectedIndex = 0;
+                return;
+            }
+
+            // 读版本目录：每个子文件夹就是一个版本，优先用文件夹名
+            var versions = new List<string>();
+            try
+            {
+                foreach (var dir in Directory.GetDirectories(foundVersionsDir))
+                {
+                    string name = Path.GetFileName(dir);
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+                    // 跳过明显不是版本的目录（可选，按需保留）
+                    if (name.StartsWith(".")) continue;
+                    versions.Add(name);
+                }
+            }
+            catch
+            {
+                // 权限问题或目录被占用，静默降级到兜底值
+            }
+
+            // 按版本号倒序（新的在前）。解析失败的直接按字符串倒序兜底
+            versions = versions
+                .OrderByDescending(v =>
+                {
+                    // 提取 1.21.1 里的数字段做排序键；解析不了返回 0
+                    var m = System.Text.RegularExpressions.Regex.Match(v, @"(\d+)\.(\d+)(?:\.(\d+))?");
+                    if (!m.Success) return 0d;
+                    int major = int.Parse(m.Groups[1].Value);
+                    int minor = int.Parse(m.Groups[2].Value);
+                    int patch = m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0;
+                    return major * 10000d + minor * 100d + patch;
+                })
+                .ThenByDescending(v => v)
+                .ToList();
+
+            if (versions.Count == 0)
+            {
+                foreach (var fallback in new[] { "1.21.1", "1.20.1", "1.19.2", "1.18.2", "1.16.5" })
+                    VersionCombo.Items.Add(fallback);
+                VersionCombo.SelectedIndex = 0;
+                return;
+            }
+
+            foreach (var v in versions)
+                VersionCombo.Items.Add(v);
+
+            // 默认选中最新版本
+            VersionCombo.SelectedIndex = 0;
+            _currentVersion = VersionCombo.SelectedItem?.ToString() ?? "";
+        }
         private void TypeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             _currentType = (TypeCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "mod";
@@ -138,7 +194,10 @@ namespace WpfJavaLauncher.Views
 
         private void UpdateCurrentVersion()
         {
-            _currentVersion = VersionCombo.SelectedItem?.ToString() ?? "";
+            // 优先读 Text（用户手打的或者选中的），没有再读 SelectedItem
+            _currentVersion = !string.IsNullOrWhiteSpace(VersionCombo.Text) 
+                ? VersionCombo.Text.Trim() 
+                : (VersionCombo.SelectedItem?.ToString() ?? "");
         }
 
         #region 搜索 & 分页
@@ -196,9 +255,27 @@ namespace WpfJavaLauncher.Views
 
                 var facetsList = new List<string>();
                 facetsList.Add($"[\"project_type:{_currentType}\"]");
-                if (!string.IsNullOrEmpty(_currentVersion)) facetsList.Add($"[\"versions:{_currentVersion}\"]");
-                if (_currentType == "mod") facetsList.Add($"[\"categories:{_currentLoader}\"]");
 
+                // 【修复】清洗本地版本名，避免 fabric-1.21.11 这种带前缀的版本导致 Modrinth 搜不到
+                string apiVersion = _currentVersion;
+                if (!string.IsNullOrEmpty(apiVersion))
+                {
+                    // 优先用正则提取纯版本号（1.21.11 / 1.20.1 / 1.16.5 等）
+                    var match = System.Text.RegularExpressions.Regex.Match(apiVersion, @"\d+\.\d+(?:\.\d+)?");
+                    if (match.Success)
+                    {
+                        apiVersion = match.Value;
+                    }
+                    else if (apiVersion.Contains('-'))
+                    {
+                        // 正则没匹配到，兜底按 - 拆分取最后一段
+                        apiVersion = apiVersion.Split('-').Last();
+                    }
+
+    facetsList.Add($"[\"versions:{apiVersion}\"]");
+}
+
+if (_currentType == "mod") facetsList.Add($"[\"categories:{_currentLoader}\"]");
                 string facetsParam = Uri.EscapeDataString($"[{string.Join(",", facetsList)}]");
 
                 string sort = (SortCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "relevance";
