@@ -113,7 +113,11 @@ namespace WpfJavaLauncher.Views
         }
 
         /// <summary>下载/安装完成后通知启动页刷新版本下拉框</summary>
-        private void NotifyVersionsChanged() => Dispatcher.BeginInvoke(() => _ctx.NotifyVersionsChanged());
+        private void NotifyVersionsChanged()
+        {
+            // 强制同步刷新，防止 Dispatcher 排队导致扫的时候文件还没写完
+            _ctx.NotifyVersionsChanged();
+        }
 
         #endregion
 
@@ -542,7 +546,10 @@ namespace WpfJavaLauncher.Views
             {
                 bool ok = await _ctx.ModLoaderInstaller.InstallFabricAsync(selectedVersion.Trim());
                 if (ok)
+                {
+                    NotifyVersionsChanged(); // 加这一行
                     MacMessageBox.Show("Fabric 已成功安装到版本列表！\n请前往「启动游戏」页面启动。", "安装成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
             }
             catch (Exception ex)
             {
@@ -564,10 +571,13 @@ namespace WpfJavaLauncher.Views
 
             SetBusy(true);
             try
-            {
+            {   
                 bool ok = await _ctx.ModLoaderInstaller.InstallQuiltAsync(selectedVersion.Trim());
                 if (ok)
+                {
+                    NotifyVersionsChanged(); // 加这一行
                     MacMessageBox.Show("Quilt 已成功安装到版本列表！\n请前往「启动游戏」页面启动。", "安装成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
             }
             catch (Exception ex)
             {

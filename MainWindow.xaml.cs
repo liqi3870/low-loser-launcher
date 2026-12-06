@@ -365,6 +365,12 @@ namespace WpfJavaLauncher
 
             if (targetPage != null)
             {
+                // 【兜底修复】每次切回启动页，强制触发一次版本刷新
+                if (radio.Tag?.ToString() == "Launch")
+                {
+                    _ctx.NotifyVersionsChanged();
+                }
+
                 await SwitchPageWithAnimationAsync(targetPage);
             }
         }

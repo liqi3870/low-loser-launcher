@@ -35,6 +35,12 @@ namespace WpfJavaLauncher.Services
     public class DownloadService
     {
         private readonly HttpClient _downloadClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+
+        /// <summary>
+        /// 统一 User-Agent。部分镜像（如清华 TUNA）会对空 UA 的 GET 请求直接返回 403，
+        /// .NET 的 HttpClient 默认不发 UA，所以必须显式声明。
+        /// </summary>
+        private const string DefaultUserAgent = "LLL_Launcher/1.0";
         private readonly Action<string> _log;
         private readonly Action<int> _setProgress;
         private readonly Action<string> _setStatus;
@@ -160,6 +166,8 @@ namespace WpfJavaLauncher.Services
             _log = log;
             _setProgress = setProgress;
             _setStatus = setStatus;
+
+            _downloadClient.DefaultRequestHeaders.UserAgent.ParseAdd(DefaultUserAgent);
         }
 
         // ============ 线程安全回调包装 ============
@@ -403,8 +411,8 @@ namespace WpfJavaLauncher.Services
         // ==================================================
 
         /// <summary>
-        /// 分块下载阈值：小于此大小直接走单线程 DownloadFileWithRetryAsync。
-        /// mod 普遍小于 8MB，设太小会负优化（多次 TLS 握手 + 请求头开销）。
+        /// 分块下载阈值：小于 1MB 直接走单线程 DownloadFileWithRetryAsync。
+        /// 大于等于 1MB 的文件会先探测 Range，支持则分片并发。
         /// </summary>
         public long ChunkedDownloadThresholdBytes { get; set; } = 1 * 1024 * 1024;
 
@@ -444,10 +452,11 @@ namespace WpfJavaLauncher.Services
 
             Directory.CreateDirectory(Path.GetDirectoryName(savePath)!);
 
-            // 3. 切分片：每 1MB 一片，不足 1MB 的单算一片
+            // 3. 切分片：每 1MB 一片；刚好 1~2MB 的文件至少切 2 片，
+            //    否则 1MB 阈值进来的文件只切到 1 片，等于白探测一轮后仍单线程。
             int chunkCount = (int)Math.Ceiling((double)totalSize / (1024 * 1024));
-            if (chunkCount < 1) chunkCount = 1;
-            long chunkSize = 1024 * 1024;
+            if (chunkCount < 2) chunkCount = 2;
+            long chunkSize = (long)Math.Ceiling((double)totalSize / chunkCount);
 
             string tempRoot = Path.Combine(Path.GetTempPath(), "lll_chunks_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tempRoot);
@@ -792,6 +801,7 @@ namespace WpfJavaLauncher.Services
                 if (failed.Count > 5) msg += $"\r\n……等共 {failed.Count} 个";
                 throw new Exception(msg);
             }
+            SafeStatus("下载完成，正在刷新版本列表...");
         }
 
         // ============ 下载 libraries（从 LaunchViewModel 迁入，LaunchService 按参数传避免循环依赖） ============
@@ -810,7 +820,19 @@ namespace WpfJavaLauncher.Services
             }
 
             var downloadTasks = new List<(string Url, string Path, string Sha1, long Size)>();
-            var libsToDownload = versionJson?.libraries?.Where(lib => !launchService.ShouldSkipLibrary(lib)).ToList() ?? new List<LibraryInfo>();
+            // 【核心修复】在过滤器中直接排掉远古版本注定 404 的废弃库
+            var libsToDownload = versionJson?.libraries?
+                .Where(lib => !launchService.ShouldSkipLibrary(lib))
+                .Where(lib => {
+                    if (string.IsNullOrEmpty(lib.name)) return true;
+                    // 1. 跳过 1.8.9 时代被官方删除的 Twitch 直播库
+                    if (lib.name.Contains("twitch-platform") || lib.name.Contains("twitch-external-platform"))
+                        return false;
+                    // 2. 跳过远古版本（如 rd-132211）被官方删除的 LWJGL nightly 音频库
+                    if (lib.name.Contains("lwjgl-platform") && lib.name.Contains("nightly"))
+                        return false;
+                    return true;
+                }).ToList() ?? new List<LibraryInfo>();
 
             foreach (var lib in libsToDownload)
             {

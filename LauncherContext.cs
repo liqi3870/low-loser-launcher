@@ -150,12 +150,14 @@ namespace WpfJavaLauncher
                 status => StatusCallback(status)
             );
             LaunchService = new Services.LaunchService(msg => LogCallback(msg));
-            JavaScanner = new Services.JavaScanner(msg => LogCallback(msg));
             CrashAnalyzer = new Services.CrashAnalyzer();
 
-            // 重构新增服务
+            // 重构新增服务（PathManager 先建，JavaScanner 需要用它取游戏目录）
             Paths = new Services.PathManager();
             Config = new Services.ConfigService(Paths);
+
+            // 注入游戏目录：runtime 扫描用 .minecraft 根目录，比版本 mods 目录更准确
+            JavaScanner = new Services.JavaScanner(msg => LogCallback(msg), () => Paths.GetMinecraftDir());
             ModLoaderInstaller = new Services.ModLoaderInstaller(HttpClient, Paths, DownloadService);
             ModLoaderInstaller.Log = msg => LogCallback(msg);
             ModLoaderInstaller.Progress = value => ProgressCallback(value);

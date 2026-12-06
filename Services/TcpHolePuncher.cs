@@ -33,12 +33,14 @@ namespace WpfJavaLauncher.Services
         /// 同时打洞：一边 Accept 对方入站连接，一边主动 Connect 对方。
         /// 双方必须在几乎同一时间调用。超时返回 false。
         /// </summary>
-        public async Task<bool> PunchAsync(string peerIp, int peerPort, int timeoutSeconds = 15)
+        public async Task<bool> PunchAsync(string peerIp, int peerPort, int timeoutSeconds = 15, CancellationToken externalToken = default)
         {
             if (_listener == null)
                 throw new InvalidOperationException("请先调用 Start()");
 
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+            // 外部取消（用户点「断开」）与超时取消链接在一起
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
 
             var acceptTask = AcceptAsync(cts.Token);
             var connectTask = ConnectAsync(peerIp, peerPort, cts.Token);
@@ -98,7 +100,15 @@ namespace WpfJavaLauncher.Services
             client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
             client.Client.Bind(new IPEndPoint(IPAddress.Any, _localPort));
             client.NoDelay = true;
-            await client.ConnectAsync(IPAddress.Parse(ip), port, token);
+
+            // 监听只绑了 IPv4（IPAddress.Any），对方给的是 IPv6 字面量时直接连必然失败，这里强转 IPv4
+            var addr = IPAddress.Parse(ip);
+            if (addr.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                addr = addr.MapToIPv4();
+            }
+
+            await client.ConnectAsync(addr, port, token);
             return client;
         }
 

@@ -40,6 +40,9 @@ namespace WpfJavaLauncher.Views
             HostModeRadio.Checked += ModeRadio_Checked;
             JoinModeRadio.Checked += ModeRadio_Checked;
             ModeRadio_Checked(this, new RoutedEventArgs()); // 初始化时同步一次按钮文案与字段可见性
+
+            // 当页面被销毁（切到别的页面 / 关窗口）时自动清理网络连接，避免端口与后台任务残留
+            this.Unloaded += (s, e) => CloseLink();
         }
 
         // ==================================================
@@ -183,9 +186,25 @@ namespace WpfJavaLauncher.Views
 
             try
             {
-                bool ok = await _puncher.PunchAsync(peerIp, peerPort, 15);
+                // 提前创建取消令牌：点「断开」时能瞬间中断 15 秒的打洞过程
+                _bridgeCts = new CancellationTokenSource();
+
+                bool ok = await _puncher.PunchAsync(peerIp, peerPort, 15, _bridgeCts.Token);
                 if (!ok)
                 {
+                    bool cancelled = _bridgeCts?.IsCancellationRequested ?? false;
+
+                    // 只清写取消令牌；监听器保留，方便用户不重新准备直接再点一次
+                    try { _bridgeCts?.Dispose(); } catch { }
+                    _bridgeCts = null;
+
+                    if (cancelled)
+                    {
+                        CloseLink();
+                        SetLinkStatus("⏹ 已取消打洞。");
+                        return;
+                    }
+
                     SetLinkStatus("❌ 打洞失败：15 秒内没能建立连接。\n可能原因：对方没同时点、双方都在对称 NAT / CGNAT、或有一方挂着代理。可让同学先「重新准备」拿新端口再试。");
                     return;
                 }
@@ -197,7 +216,7 @@ namespace WpfJavaLauncher.Views
                     return;
                 }
 
-                _bridgeCts = new CancellationTokenSource();
+                // _bridgeCts 已在打洞前创建，这里只复用同一个令牌
                 _bridgeRunning = true;
                 StopLinkBtn.IsEnabled = true;
                 PunchBtn.IsEnabled = false;
@@ -370,8 +389,8 @@ namespace WpfJavaLauncher.Views
 
                 StatusText.Text = "下载中... 请查看进度条";
 
-                // 直接调用，传入进度回调
-                await _ctx.DownloadService.DownloadFileWithRetryAsync(url, savePath, progress: progressHandler);
+                // 走智能分块入口，让「线程数」设置与源站 Range 支持真正生效（小文件自动回退单线程）
+                await _ctx.DownloadService.DownloadFileSmartAsync(url, savePath, progress: progressHandler);
 
                 DownloadProgress.Value = 100;
                 StatusText.Text = "✅ 下载完成！";

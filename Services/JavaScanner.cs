@@ -15,6 +15,7 @@ namespace WpfJavaLauncher.Services
     public class JavaScanner
     {
         private readonly Action<string> _log;
+        private readonly Func<string> _getMinecraftDir; // 注入游戏目录获取方法（.minecraft 根目录）
         // 【新增】锁对象，用于保护 JavaPaths 的并发读写
         private readonly object _lock = new object();
         /// <summary>
@@ -43,14 +44,17 @@ namespace WpfJavaLauncher.Services
         // 微软官方 OpenJDK 下载配置：版本号 → (下载链接, 显示版本号, 解压目录名)
         private static readonly Dictionary<string, (string Url, string DisplayVersion, string ExtractDir)> JavaDownloadConfigs = new()
         {
-            ["25"] = ("https://aka.ms/download-jdk/microsoft-jdk-25.0.1-windows-x64.zip", "25.0.1", "java-25.0.1"),
-            ["21"] = ("https://aka.ms/download-jdk/microsoft-jdk-21.0.7-windows-x64.zip", "21.0.7", "java-21.0.7"),
-            ["8"] = ("https://aka.ms/download-jdk/microsoft-jdk-8.0.442-windows-x64.zip", "8.0.442", "java-8"),
+            // 使用清华镜像站的 Adoptium (Eclipse Temurin) JDK 直链：无短链接跳转，国内 CDN 速度稳定。
+            // 版本号若有变动，去 https://mirrors.tuna.tsinghua.edu.cn/Adoptium/ 对应目录取最新文件名即可。
+            ["25"] = ("https://mirrors.tuna.tsinghua.edu.cn/Adoptium/25/jdk/x64/windows/OpenJDK25U-jdk_x64_windows_hotspot_25.0.5.1_2.zip", "25.0.5.1", "jdk-25"),
+            ["21"] = ("https://mirrors.tuna.tsinghua.edu.cn/Adoptium/21/jdk/x64/windows/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip", "21.0.13.1", "jdk-21"),
+            ["8"] = ("https://mirrors.tuna.tsinghua.edu.cn/Adoptium/8/jdk/x64/windows/OpenJDK8U-jdk_x64_windows_hotspot_8u514b01.zip", "8.0.514", "jdk-8"),
         };
 
-        public JavaScanner(Action<string> log)
+        public JavaScanner(Action<string> log, Func<string> getMinecraftDir)
         {
             _log = log;
+            _getMinecraftDir = getMinecraftDir;
         }
 
         /// <summary>
@@ -197,19 +201,38 @@ namespace WpfJavaLauncher.Services
 
             var foundPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            // 【最高优先级】直接抓取官方启动器下载的 Java 路径 (你提供的位置)
-            string appDataMinecraft = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft", "runtime");
-            if (Directory.Exists(appDataMinecraft))
+            // 【最高优先级】扫描所有可能存放 Java 的 runtime 目录（官方启动器 + 自身启动器）
+            var runtimeRoots = new List<string>();
+            try
             {
+                runtimeRoots.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft", "runtime"));
+                runtimeRoots.Add(Path.Combine(_getMinecraftDir(), "runtime"));
+            }
+            catch { }
+            runtimeRoots.Add(Path.Combine(Environment.CurrentDirectory, ".minecraft", "runtime"));
+            runtimeRoots.Add(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".minecraft", "runtime"));
+
+            foreach (var root in runtimeRoots.Distinct())
+            {
+                if (!Directory.Exists(root)) continue;
                 try
                 {
-                    // 扫描 runtime 下的所有 java-runtime-* 文件夹
-                    foreach (var dir in Directory.GetDirectories(appDataMinecraft, "java-runtime-*"))
+                    // 扫描 runtime 下所有子目录（java-runtime-delta、java-21.0.7 等）
+                    foreach (var dir in Directory.GetDirectories(root))
                     {
                         string jw = Path.Combine(dir, "bin", "javaw.exe");
                         string j = Path.Combine(dir, "bin", "java.exe");
                         if (File.Exists(jw)) foundPaths.Add(jw);
                         else if (File.Exists(j)) foundPaths.Add(j);
+
+                        // 解压出来可能多一层（如 jdk-21.0.7+11），再往下找一层
+                        foreach (var subDir in Directory.GetDirectories(dir))
+                        {
+                            string subJw = Path.Combine(subDir, "bin", "javaw.exe");
+                            string subJ = Path.Combine(subDir, "bin", "java.exe");
+                            if (File.Exists(subJw)) foundPaths.Add(subJw);
+                            else if (File.Exists(subJ)) foundPaths.Add(subJ);
+                        }
                     }
                 }
                 catch { }
@@ -388,8 +411,9 @@ namespace WpfJavaLauncher.Services
             try
             {
                 // 使用现有的 DownloadService 下载（带镜像降级、断点续传、SHA1 校验）
+                // 100MB+ 的大包走分块多线程；源不支持 Range 时会自动回退单线程
                 var downloadService = new DownloadService(_log, p => progress.Report(("正在下载...", p)), s => progress.Report((s, 0)));
-                await downloadService.DownloadFileWithRetryAsync(url, zipPath);
+                await downloadService.DownloadFileSmartAsync(url, zipPath);
 
                 // 【核心修复】解压前检查文件大小，太小的绝对是坏文件或报错网页
                 if (!File.Exists(zipPath) || new FileInfo(zipPath).Length < 1024 * 1024) // 小于 1MB 肯定不对

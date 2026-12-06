@@ -257,8 +257,15 @@ namespace WpfJavaLauncher.ViewModels
             }
         }
 
-        private void RefreshLaunchVersionCombo()
+                private void RefreshLaunchVersionCombo()
         {
+            // 如果不是 UI 线程，切回 UI 线程执行（防后台线程直接改集合报错）
+            if (Application.Current?.Dispatcher.CheckAccess() != true)
+            {
+                Application.Current?.Dispatcher.Invoke(RefreshLaunchVersionCombo);
+                return;
+            }
+
             VersionList.Clear();
             string versionsDir = Path.Combine(_minecraftDir, "versions");
 
@@ -268,35 +275,27 @@ namespace WpfJavaLauncher.ViewModels
                 {
                     string versionName = Path.GetFileName(dir);
                     string jsonPath = Path.Combine(dir, $"{versionName}.json");
+
+                    // 只要里面有同名 JSON 文件，就算是一个合法版本，全部拉进来
                     if (File.Exists(jsonPath))
                     {
-                        bool isChild = false;
-                        try
-                        {
-                            var text = File.ReadAllText(jsonPath);
-                            using var doc = JsonDocument.Parse(text);
-                            if (doc.RootElement.TryGetProperty("inheritsFrom", out _) ||
-                                doc.RootElement.TryGetProperty("jar", out _))
-                                isChild = true;
-                        }
-                        catch { }
-
-                        if (isChild ||
-                            versionName.StartsWith("neoforge") ||
-                            versionName.StartsWith("fabric") ||
-                            versionName.StartsWith("quilt") ||
-                            File.Exists(Path.Combine(dir, $"{versionName}.jar")))
-                        {
-                            VersionList.Add(versionName);
-                        }
+                        VersionList.Add(versionName);
                     }
                 }
             }
 
+            // 刷新后恢复之前的选中项，避免选错版本
             if (VersionList.Count > 0)
             {
-                if (!string.IsNullOrEmpty(Version) && VersionList.Contains(Version!)) return;
-                Version = VersionList[0];
+                string lastVersion = _ctx.CurrentVersion ?? "";
+                if (!string.IsNullOrEmpty(lastVersion) && VersionList.Contains(lastVersion))
+                {
+                    Version = lastVersion;
+                }
+                else
+                {
+                    Version = VersionList[0];
+                }
             }
             else
             {

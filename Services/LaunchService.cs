@@ -678,10 +678,22 @@ namespace WpfJavaLauncher.Services
         }
 
         /// <summary>
-        /// 判断 library 是否应该跳过（基于 rules）
+        /// 判断 library 是否应该跳过（基于 rules，外加已下线库的黑名单）
         /// </summary>
         internal bool ShouldSkipLibrary(LibraryInfo lib)
         {
+            // ------------------------------------------------------------
+            // 1.8.9 的 Twitch 库已被官方删除：这两个库只有 natives、没有 artifact，
+            // 拼出来的主 jar 地址（libraries.minecraft.net/.../twitch-platform-6.5.jar）必然 404。
+            // 1.8.9 游戏主体不依赖它们，所以下载 / classpath / natives 解压三处统一在这里跳过。
+            // 注意：不要连带跳过 tv.twitch:twitch:6.5（那个 jar 仍然存在且可下载）。
+            // ------------------------------------------------------------
+            if (!string.IsNullOrEmpty(lib.name) &&
+                (lib.name.Contains("twitch-external-platform") || lib.name.Contains("twitch-platform")))
+            {
+                return true;
+            }
+
             if (lib.rules == null || lib.rules.Count == 0)
                 return false;
 
