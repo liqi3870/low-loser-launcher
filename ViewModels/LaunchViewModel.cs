@@ -13,6 +13,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 
+
 namespace WpfJavaLauncher.ViewModels
 {
     /// <summary>
@@ -304,6 +305,34 @@ namespace WpfJavaLauncher.ViewModels
             }
         }
 
+        /// <summary>
+        /// 根据物理内存和版本类型，智能推荐分配的内存大小（GB）
+        /// </summary>
+        private int GetSmartMemoryRecommendation(string versionName)
+        {
+            double totalPhysicalMemoryGB;
+            try
+            {
+                // 使用 GC API 获取系统物理内存总量
+                var gcInfo = GC.GetGCMemoryInfo();
+                totalPhysicalMemoryGB = gcInfo.TotalAvailableMemoryBytes / (1024.0 * 1024.0 * 1024.0);
+            }
+            catch
+            {
+                totalPhysicalMemoryGB = 8.0; // 获取失败兜底
+            }
+
+            bool isModded = versionName.Contains("fabric") || 
+                            versionName.Contains("quilt") || 
+                            versionName.Contains("neoforge") || 
+                            versionName.Contains("forge");
+
+            if (totalPhysicalMemoryGB <= 4.0) return 2;
+            if (totalPhysicalMemoryGB <= 8.0) return isModded ? 3 : 2;
+            if (totalPhysicalMemoryGB <= 16.0) return isModded ? 4 : 3;
+            if (totalPhysicalMemoryGB <= 32.0) return isModded ? 6 : 4;
+            return isModded ? 8 : 6;
+        }
         private void OnVersionChanged(string? version)
         {
             _ctx.CurrentVersion = version ?? "";
@@ -311,7 +340,17 @@ namespace WpfJavaLauncher.ViewModels
             if (string.IsNullOrEmpty(version) || version == "暂无已下载版本") return;
 
             var config = LoadInstanceConfig(version);
-            Memory = config.MaxMemory;
+            
+            // 【智能分配】没有手动配置过内存时，自动计算并推荐
+            if (string.IsNullOrEmpty(config.MaxMemory))
+            {
+                Memory = GetSmartMemoryRecommendation(version).ToString();
+                AppendLog($"[智能分配] 已自动为 {version} 分配 {Memory} GB 内存。\r\n");
+            }
+            else
+            {
+                Memory = config.MaxMemory;
+            }
 
             // 实例里没单独存玩家名字（空 / 默认占位 "Player"）时沿用全局设置，
             // 否则切换版本会把用户在启动页填的名字重置掉

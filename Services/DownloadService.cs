@@ -240,7 +240,7 @@ namespace WpfJavaLauncher.Services
         /// 连续失败 3 次的源进入 45 秒冷却，冷却期间直接跳过
         /// 断点续传：.part 文件保留断点，重发 Range 头从断点继续，支持 206 Partial Content
         /// </summary>
-        public async Task<bool> DownloadFileWithRetryAsync(string url, string savePath, string? sha1 = null, long size = 0, int retries = 3, IProgress<int>? progress = null, CancellationToken externalToken = default)
+        public async Task<bool> DownloadFileWithRetryAsync(string url, string savePath, string? sha1 = null, long size = 0, int retries = 3, IProgress<int>? progress = null, CancellationToken externalToken = default, bool throwOn404 = true)
         {
             if (await IsFileValidAsync(savePath, sha1, size)) return false;
 
@@ -403,6 +403,14 @@ namespace WpfJavaLauncher.Services
             }
 
             _activeTempFiles.TryRemove(tempPath, out _); // 彻底失败后移除登记
+
+            // 【核心修复】如果是因为 404 彻底失败，且调用方允许跳过，则直接返回 false，不抛异常
+            if (!throwOn404 && lastEx is DownloadAttemptException dae && dae.Reason == DownloadFailureReason.NotFound)
+            {
+                SafeLog($"  [警告] {Path.GetFileName(savePath)} 在官方及镜像均未找到，已跳过。\r\n");
+                return false; 
+            }
+
             throw new Exception($"下载失败：{Path.GetFileName(savePath)} - {lastEx?.Message}");
         }
 
@@ -780,7 +788,15 @@ namespace WpfJavaLauncher.Services
                     }
                     catch (Exception ex)
                     {
-                        failed.Add($"{Path.GetFileName(task.Path)}: {ex.Message}");
+                        // 【核心修复】批量下载里遇到 404，直接跳过不报错，但提示用户换源
+                        if (ex.Message.Contains("404") || ex.Message.Contains("未找到"))
+                        {
+                            SafeLog($"  [404] {Path.GetFileName(task.Path)} 已被官方删除，已跳过。若游戏崩溃，请尝试切换下载源。\r\n");
+                        }
+                        else
+                        {
+                            failed.Add($"{Path.GetFileName(task.Path)}: {ex.Message}");
+                        }
                     }
                 });
             }
@@ -820,19 +836,7 @@ namespace WpfJavaLauncher.Services
             }
 
             var downloadTasks = new List<(string Url, string Path, string Sha1, long Size)>();
-            // 【核心修复】在过滤器中直接排掉远古版本注定 404 的废弃库
-            var libsToDownload = versionJson?.libraries?
-                .Where(lib => !launchService.ShouldSkipLibrary(lib))
-                .Where(lib => {
-                    if (string.IsNullOrEmpty(lib.name)) return true;
-                    // 1. 跳过 1.8.9 时代被官方删除的 Twitch 直播库
-                    if (lib.name.Contains("twitch-platform") || lib.name.Contains("twitch-external-platform"))
-                        return false;
-                    // 2. 跳过远古版本（如 rd-132211）被官方删除的 LWJGL nightly 音频库
-                    if (lib.name.Contains("lwjgl-platform") && lib.name.Contains("nightly"))
-                        return false;
-                    return true;
-                }).ToList() ?? new List<LibraryInfo>();
+            var libsToDownload = versionJson?.libraries?.Where(lib => !launchService.ShouldSkipLibrary(lib)).ToList() ?? new List<LibraryInfo>();
 
             foreach (var lib in libsToDownload)
             {
