@@ -85,7 +85,14 @@ namespace WpfJavaLauncher.Views
         private void AppendLog(string msg) => _ctx.LogCallback(msg);
 
         // 供 MainWindow 路由 DownloadService 的进度/状态回调
-        public void SetDownloadProgress(int value) => Dispatcher.BeginInvoke(() => DownloadProgress.Value = value);
+        public void SetDownloadProgress(int value) 
+        { 
+            Dispatcher.BeginInvoke(() => 
+            {
+                DownloadProgress.Value = value; 
+                _ctx.GlobalDownloadProgress = value; // 【修复】同步给悬浮球
+            }); 
+        }
         public void SetDownloadStatus(string text) => Dispatcher.BeginInvoke(() => DownloadStatus.Text = text);
 
         /// <summary>下载源切换事件</summary>
@@ -278,7 +285,9 @@ namespace WpfJavaLauncher.Views
                 // 每次开始下载前，重置取消令牌
                 _ctx.DownloadService.ResetCancellation();
 
-                await DownloadMinecraft();
+                _ctx.HasActiveDownload = true;
+                _ctx.CurrentDownloadTaskName = "Minecraft 下载";
+                await DownloadMinecraft(); 
             }
             catch (OperationCanceledException)
             {
@@ -292,6 +301,8 @@ namespace WpfJavaLauncher.Views
             {
                 DownloadBtn.Content = "开始下载";
                 SetBusy(false);
+                // 【修复】下载结束，关掉悬浮球
+                _ctx.HasActiveDownload = false;
                 CancelDownloadBtn.Visibility = Visibility.Collapsed;
                 CancelDownloadBtn.IsEnabled = true;
             }
@@ -544,20 +555,17 @@ namespace WpfJavaLauncher.Views
             SetBusy(true);
             try
             {
+                _ctx.HasActiveDownload = true;
+                _ctx.GlobalDownloadProgress = 0;
+                _ctx.CurrentDownloadTaskName = $"Fabric {selectedVersion}";
+
                 bool ok = await _ctx.ModLoaderInstaller.InstallFabricAsync(selectedVersion.Trim());
-                if (ok)
-                {
-                    NotifyVersionsChanged(); // 加这一行
-                    MacMessageBox.Show("Fabric 已成功安装到版本列表！\n请前往「启动游戏」页面启动。", "安装成功", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-            }
-            catch (Exception ex)
-            {
-                SetDownloadStatus($"安装 Fabric 失败：{ex.Message}");
+                if (ok) { /* 提示成功 */ }
             }
             finally
             {
                 SetBusy(false);
+                _ctx.HasActiveDownload = false; // 收尾
             }
         }
 
@@ -598,6 +606,10 @@ namespace WpfJavaLauncher.Views
             if (string.IsNullOrEmpty(selectedVersion)) return;
 
             SetBusy(true);
+            _ctx.HasActiveDownload = true;
+            _ctx.GlobalDownloadProgress = 0;
+            _ctx.CurrentDownloadTaskName = $"NeoForge {selectedVersion}";
+
             try
             {
                 bool ok = await _ctx.ModLoaderInstaller.InstallNeoForgeAsync(selectedVersion.Trim());
@@ -612,6 +624,7 @@ namespace WpfJavaLauncher.Views
             finally
             {
                 SetBusy(false);
+                _ctx.HasActiveDownload = false; // 收尾
             }
         }
 
@@ -641,9 +654,15 @@ namespace WpfJavaLauncher.Views
             string gameDir = Path.Combine(targetVersionDir, "game"); // 整合包独立游戏目录
             string tempExtractDir = Path.Combine(Path.GetTempPath(), "LLL_Modpack_" + Guid.NewGuid().ToString("N"));
 
-            SetBusy(true); // 修复：导入期间同时禁用导入按钮本身
-            SetDownloadProgress(0);
-            SetDownloadStatus($"正在解析整合包：{modpackName}...");
+            SetBusy(true);
+            DownloadBtn.Content = "正在下载...";
+            DownloadProgress.Value = 0;
+            DownloadProgress.IsIndeterminate = false;
+
+            // 【修复】通知全局悬浮球开始工作
+            _ctx.HasActiveDownload = true;
+            _ctx.GlobalDownloadProgress = 0;
+            _ctx.CurrentDownloadTaskName = $"Minecraft {_selectedVersion}";
 
             try
             {
@@ -883,6 +902,7 @@ namespace WpfJavaLauncher.Views
             finally
             {
                 SetBusy(false);
+                _ctx.HasActiveDownload = false;
                 try { if (Directory.Exists(tempExtractDir)) Directory.Delete(tempExtractDir, true); } catch { }
             }
         }

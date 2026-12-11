@@ -22,5 +22,6 @@ namespace WpfJavaLauncher
 
         // 主题色配置
         public string ThemeColor { get; set; } = "#2563EB";
+        public string CustomJvmArgs { get; set; } = "";
     }
 }

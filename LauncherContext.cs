@@ -26,7 +26,50 @@ namespace WpfJavaLauncher
         public bool IsLaunching { get; set; }
         public bool IsDownloading { get; set; }
 
-        // 当前选中的游戏版本（启动页切换版本时更新，资源中心下载时读取）
+
+        // ===== 全局悬浮球控制 =====
+        private string _currentDownloadTaskName = "准备下载...";
+        public string CurrentDownloadTaskName
+        {
+            get => _currentDownloadTaskName;
+            set { _currentDownloadTaskName = value; DownloadStateChanged?.Invoke(); }
+        }
+        
+        private bool _hasActiveDownload = false;
+        public bool HasActiveDownload
+        {
+            get => _hasActiveDownload;
+            set 
+            { 
+                if (_hasActiveDownload != value)
+                {
+                    _hasActiveDownload = value; 
+                    DownloadStateChanged?.Invoke(); 
+                }
+            }
+        }
+
+        private int _globalDownloadProgress = 0;
+        public int GlobalDownloadProgress
+        {
+            get => _globalDownloadProgress;
+            set { _globalDownloadProgress = value; DownloadStateChanged?.Invoke(); }
+        }
+
+        public event Action? DownloadStateChanged;
+        
+        // 【新增】全局取消请求事件
+        public event Action? CancelAllRequested;
+
+        /// <summary>
+        /// 请求取消所有下载（包括悬浮球点击取消时调用）
+        /// </summary>
+        public void RequestCancelAll()
+        {
+            CancelAllRequested?.Invoke();
+            DownloadService.CancelAllDownloads();
+        }
+        
         public string CurrentVersion { get; set; } = string.Empty;
 
         /// <summary>

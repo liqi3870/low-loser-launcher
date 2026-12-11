@@ -152,7 +152,35 @@
                     </Grid>
                 </StackPanel>
             </Border>
+                        <!-- ================= 分组 3：游戏运行参数 ================= -->
+            <Border Background="#F8FAFC" CornerRadius="12" Padding="25" Margin="0,0,0,20" BorderBrush="#E2E8F0" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="⚙️ 游戏运行参数" FontSize="18" FontWeight="Bold" Foreground="#1E293B" Margin="0,0,0,20"/>
 
+                    <!-- 内存 -->
+            <TextBlock Text="最大内存 (GB)" Style="{StaticResource FieldLabel}" Margin="0,15,0,5"/>
+            <StackPanel Orientation="Horizontal">
+                <TextBox x:Name="MemoryBox" Width="150" 
+                         Text="{Binding Memory, UpdateSourceTrigger=LostFocus}" 
+                         VerticalContentAlignment="Center"/>
+                <Button Content="⚡ 智能分配" Style="{StaticResource SecondaryButton}" 
+                        Click="AutoAllocateMemoryBtn_Click" Margin="10,0,0,0" Padding="10,5,10,5"/>
+                <!-- 新增：内存优化按钮 -->
+                <Button Content="🚀 内存优化" Style="{StaticResource PrimaryButton}" 
+                        Click="OptimizeMemoryBtn_Click" Margin="10,0,0,0" Padding="10,5,10,5" 
+                        Background="#10B981" BorderThickness="0"/>
+            </StackPanel>
+                    <!-- JVM 参数 -->
+                    <TextBlock Text="自定义 JVM 参数 (可选)" Style="{StaticResource FieldLabel}"/>
+                    <TextBlock Text="例如：-XX:+UseG1GC -XX:+ParallelRefProcEnabled"
+                               Foreground="#94A3B8" FontSize="12" Margin="0,0,0,8"/>
+                    <TextBox x:Name="JvmBox" Background="#FFFFFF" Margin="0,0,0,20"
+                             ToolTip="高级玩家可在此填入额外的 JVM 调优参数"/>
+                    
+                    <Button x:Name="SaveGameSettingsBtn" Content="💾 保存运行参数" Style="{StaticResource PrimaryButton}"
+                            HorizontalAlignment="Left" Padding="20,10" Background="#2563EB"/>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

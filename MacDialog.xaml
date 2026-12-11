@@ -79,7 +79,7 @@
                     </Grid.ColumnDefinitions>
 
                     <!-- 只有确认按钮 -->
-                    <Button x:Name="OkBtn" Grid.Column="2" Content="好" Width="80" Height="32" Margin="0,0,20,0"
+                    <Button x:Name="OkBtn" Grid.Column="2" Content="确定" Width="80" Height="32" Margin="0,0,20,0"
                             Background="#007AFF" Foreground="White" BorderThickness="0" FontWeight="SemiBold"
                             Cursor="Hand" Click="OkBtn_Click">
                         <Button.Resources>

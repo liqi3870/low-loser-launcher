@@ -20,9 +20,38 @@ namespace WpfJavaLauncher.ViewModels
     /// 启动页 ViewModel：把版本/Java 选择、启动游戏、缺库与 Assets 下载、日志与配置读写
     /// 从 code-behind 迁入，UI 只负责绑定。
     /// </summary>
+    
     public class LaunchViewModel : ViewModelBase
     {
+                // ==========================================
+        // 引入 Windows API 来获取真实的物理内存
+        // ==========================================
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Auto)]
+        private class MEMORYSTATUSEX
+        {
+            public uint dwLength;
+            public uint dwMemoryLoad;
+            public ulong ullTotalPhys;
+            public ulong ullAvailPhys;
+            public ulong ullTotalPageFile;
+            public ulong ullAvailPageFile;
+            public ulong ullTotalVirtual;
+            public ulong ullAvailVirtual;
+            public ulong ullAvailExtendedVirtual;
+
+            public MEMORYSTATUSEX()
+            {
+                this.dwLength = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(MEMORYSTATUSEX));
+            }
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Auto, SetLastError = true)]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        private static extern bool GlobalMemoryStatusEx([System.Runtime.InteropServices.In, System.Runtime.InteropServices.Out] MEMORYSTATUSEX lpBuffer);
+        // ==========================================
+
         private readonly LauncherContext _ctx;
+
         private readonly string _settingsPath;
         private readonly string _minecraftDir;
         private Process? _currentGameProcess;
@@ -65,6 +94,7 @@ namespace WpfJavaLauncher.ViewModels
             var settings = LoadSettings();
             if (!string.IsNullOrEmpty(settings.Username)) Username = settings.Username;
             if (!string.IsNullOrEmpty(settings.Memory)) Memory = settings.Memory;
+            if (!string.IsNullOrEmpty(settings.CustomJvmArgs)) CustomJvm = settings.CustomJvmArgs; 
             if (!string.IsNullOrEmpty(settings.LastJava)) ApplyJava(settings.LastJava);
             if (!string.IsNullOrEmpty(settings.LastVersion))
             {
@@ -142,7 +172,14 @@ namespace WpfJavaLauncher.ViewModels
         public string CustomJvm
         {
             get => _customJvm;
-            set => Set(ref _customJvm, value);
+            set 
+            {
+                if (Set(ref _customJvm, value))
+                {
+                    _ctx.Settings.CustomJvmArgs = value ?? "";
+                    SaveSettings();
+                }
+            }
         }
 
         private string _languageCode = "zh_cn";
@@ -306,32 +343,58 @@ namespace WpfJavaLauncher.ViewModels
         }
 
         /// <summary>
-        /// 根据物理内存和版本类型，智能推荐分配的内存大小（GB）
+        /// 智能分配内存（严格基于系统当前可用剩余物理内存）
         /// </summary>
-        private int GetSmartMemoryRecommendation(string versionName)
+        public (bool IsSuccess, int MemoryGb, string Message) GetSmartMemoryRecommendation(string versionName)
         {
-            double totalPhysicalMemoryGB;
+            double availableMemoryGB;
+
+            // 1. 调用 Windows API 获取真实的可用物理内存
             try
             {
-                // 使用 GC API 获取系统物理内存总量
-                var gcInfo = GC.GetGCMemoryInfo();
-                totalPhysicalMemoryGB = gcInfo.TotalAvailableMemoryBytes / (1024.0 * 1024.0 * 1024.0);
+                var memStatus = new MEMORYSTATUSEX();
+                if (GlobalMemoryStatusEx(memStatus))
+                {
+                    // 只有物理内存，不包含虚拟内存
+                    availableMemoryGB = memStatus.ullAvailPhys / (1024.0 * 1024.0 * 1024.0);
+                }
+                else
+                {
+                    return (false, 4, "无法读取系统当前可用物理内存，请手动分配。");
+                }
             }
             catch
             {
-                totalPhysicalMemoryGB = 8.0; // 获取失败兜底
+                return (false, 4, "获取内存信息失败，请手动分配。");
             }
 
+            // 2. 计算当前版本的最低基础要求
             bool isModded = versionName.Contains("fabric") || 
                             versionName.Contains("quilt") || 
                             versionName.Contains("neoforge") || 
                             versionName.Contains("forge");
 
-            if (totalPhysicalMemoryGB <= 4.0) return 2;
-            if (totalPhysicalMemoryGB <= 8.0) return isModded ? 3 : 2;
-            if (totalPhysicalMemoryGB <= 16.0) return isModded ? 4 : 3;
-            if (totalPhysicalMemoryGB <= 32.0) return isModded ? 6 : 4;
-            return isModded ? 8 : 6;
+            int baseRequired = isModded ? 4 : 2; // 整合包保底 4G，原版保底 2G
+
+            // 3. 第一次计算：可用剩余内存的 1/2
+            int targetMemory = (int)Math.Floor(availableMemoryGB / 2.0);
+
+            // 如果不够底线，用 3/5 再算一遍
+            if (targetMemory < baseRequired)
+            {
+                targetMemory = (int)Math.Floor(availableMemoryGB * 3.0 / 5.0);
+            }
+
+            // 4. 如果还是不够底线，直接返回失败
+            if (targetMemory < baseRequired)
+            {
+                return (false, baseRequired, $"启动该版本至少需要 {baseRequired} GB 内存，但你当前仅剩 {availableMemoryGB:0.0} GB 可用。\n请关闭一些其他程序（如浏览器、游戏）后再试。");
+            }
+
+            // 5. 上限限制（防止分配过大导致 GC 卡顿）
+            if (targetMemory > 16) targetMemory = 16;
+
+            return (true, targetMemory, $"当前系统真实可用物理内存：{availableMemoryGB:0.0} GB\n已为你分配最合适的最大内存：{targetMemory} GB");
         }
         private void OnVersionChanged(string? version)
         {
@@ -340,18 +403,24 @@ namespace WpfJavaLauncher.ViewModels
             if (string.IsNullOrEmpty(version) || version == "暂无已下载版本") return;
 
             var config = LoadInstanceConfig(version);
-            
-            // 【智能分配】没有手动配置过内存时，自动计算并推荐
-            if (string.IsNullOrEmpty(config.MaxMemory))
+            var globalSettings = LoadSettings(); // 读取全局配置
+
+            // 1. 优先使用这个版本独立配置的内存
+            if (!string.IsNullOrEmpty(config.MaxMemory))
+            {
+                Memory = config.MaxMemory;
+            }
+            // 2. 如果独立配置没有，再看全局配置有没有
+            else if (!string.IsNullOrEmpty(globalSettings.Memory))
+            {
+                Memory = globalSettings.Memory;
+            }
+            // 3. 都没有，才开启智能分配
+            else
             {
                 Memory = GetSmartMemoryRecommendation(version).ToString();
                 AppendLog($"[智能分配] 已自动为 {version} 分配 {Memory} GB 内存。\r\n");
             }
-            else
-            {
-                Memory = config.MaxMemory;
-            }
-
             // 实例里没单独存玩家名字（空 / 默认占位 "Player"）时沿用全局设置，
             // 否则切换版本会把用户在启动页填的名字重置掉
             string instanceName = config.PlayerName?.Trim() ?? "";
@@ -814,10 +883,24 @@ namespace WpfJavaLauncher.ViewModels
                 if (!_ctx.IsLaunching) return;
 
                 string playerName = string.IsNullOrWhiteSpace(Username) ? "Player" : Username.Trim();
+
+
+                
+                // 1. 从全局配置读取内存
+                string settingMem = _ctx.Settings.Memory;
+                if (string.IsNullOrWhiteSpace(settingMem)) settingMem = "4";
+
                 int memoryMb = 4096;
-                if (int.TryParse(Memory.Trim(), out int memoryGb) && memoryGb > 0)
+                if (int.TryParse(settingMem.Trim(), out int memoryGb) && memoryGb > 0)
+                {
                     memoryMb = memoryGb * 1024;
-                string customJvmArgs = CustomJvm.Trim();
+                }
+                AppendLog($"[提示] 已读取全局内存配置：{memoryGb} GB\r\n");
+
+                // 2. 从全局配置读取 JVM 参数
+                string customJvmArgs = _ctx.Settings.CustomJvmArgs?.Trim() ?? "";
+                
+                // 3. 拼装启动参数（确保这一行传入了上面刚读出来的变量）
                 var (classpath, arguments, javaLibraryPath) = _ctx.LaunchService.ParseLaunchArguments(versionJsonPath, version, _minecraftDir, playerName, memoryMb, customJvmArgs);
 
                 var psi = new ProcessStartInfo
@@ -925,6 +1008,7 @@ namespace WpfJavaLauncher.ViewModels
                 _ctx.Settings.Username = settings.Username;
 
                 settings.Memory = Memory?.Trim() ?? "4";
+                settings.CustomJvmArgs = CustomJvm?.Trim() ?? ""; // <-- 加上这行
                 string json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(_settingsPath, json);
             }

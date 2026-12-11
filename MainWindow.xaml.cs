@@ -53,6 +53,8 @@ namespace WpfJavaLauncher
             _ctx.ProgressCallback = _downloadView.SetDownloadProgress;
             _ctx.StatusCallback = _downloadView.SetDownloadStatus;
 
+            DownloadBall.Initialize(_ctx);
+            
             // 绑定导航切换
             NavLaunch.Checked += Nav_Checked;
             NavVersion.Checked += Nav_Checked;

@@ -1,12 +1,55 @@
 using System;
 using System.IO;
 using System.Windows;
+using WpfJavaLauncher.ViewModels;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace WpfJavaLauncher.Views
 {
+        /// <summary>
+    /// 底层 Windows API，用于内存优化
+    /// </summary>
+    public static class NativeMethods
+    {
+        [System.Runtime.InteropServices.DllImport("psapi.dll")]
+        private static extern int EmptyWorkingSet(IntPtr hProcess);
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern IntPtr OpenProcess(uint processAccess, bool bInheritHandle, int processId);
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern bool CloseHandle(IntPtr hObject);
+
+        // 权限：PROCESS_QUERY_INFORMATION (0x0400) | PROCESS_SET_QUOTA (0x0100)
+        private const uint PROCESS_ACCESS = 0x0400 | 0x0100;
+
+        /// <summary>
+        /// 清理所有可访问进程的工作集（腾出物理内存）
+        /// </summary>
+        public static void EmptyAllWorkingSets()
+        {
+            var processes = System.Diagnostics.Process.GetProcesses();
+            foreach (var p in processes)
+            {
+                try
+                {
+                    // 跳过系统核心进程，防止误杀
+                    if (p.Id <= 4 || p.ProcessName.Contains("System") || p.ProcessName.Contains("Idle"))
+                        continue;
+
+                    IntPtr hProcess = OpenProcess(PROCESS_ACCESS, false, p.Id);
+                    if (hProcess != IntPtr.Zero)
+                    {
+                        EmptyWorkingSet(hProcess);
+                        CloseHandle(hProcess);
+                    }
+                }
+                catch { /* 忽略没有权限访问的进程 */ }
+            }
+        }
+    }
     public partial class SettingsView : UserControl
     {
         private readonly LauncherContext _ctx;
@@ -43,7 +86,14 @@ namespace WpfJavaLauncher.Views
                     SplashColorCombo.SelectedItem = item;
                     break;
                 }
-            }
+            } // <--- 注意这里把大括号提前闭合了！
+
+            // 初始化游戏参数
+            MemoryBox.Text = string.IsNullOrEmpty(_ctx.Settings.Memory) ? "4" : _ctx.Settings.Memory;
+            JvmBox.Text = _ctx.Settings.CustomJvmArgs ?? "";
+            
+            // 绑定按钮点击事件
+            SaveGameSettingsBtn.Click += SaveGameSettingsBtn_Click;
 
             SaveSplashBtn.Click += SaveSplashBtn_Click;
 
@@ -74,7 +124,16 @@ namespace WpfJavaLauncher.Views
                 ShowSuccess();
             }
         }
-
+        private void SaveGameSettingsBtn_Click(object sender, RoutedEventArgs e)
+        {
+            _ctx.Settings.Memory = string.IsNullOrWhiteSpace(MemoryBox.Text) ? "4" : MemoryBox.Text.Trim();
+            _ctx.Settings.CustomJvmArgs = JvmBox.Text.Trim();
+            
+            _ctx.SaveSettings();
+            
+            // 【修复】去掉后面多余的 MessageBoxButton 和 MessageBoxImage 参数，直接调用
+            MacMessageBox.Show("游戏运行参数已保存！下次启动将使用新的内存和 JVM 参数。", "保存成功");
+        }
         private void ClearBtn_Click(object sender, RoutedEventArgs e)
         {
             BgPathBox.Text = "";
@@ -108,7 +167,7 @@ namespace WpfJavaLauncher.Views
             }
 
             _ctx.SaveSettings();
-            MacMessageBox.Show("动画设置已保存！下次启动生效。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            MacMessageBox.Show("动画设置已保存！下次启动生效。", "保存成功");
         }
 
         private void BrowseMusicBtn_Click(object sender, RoutedEventArgs e)
@@ -170,6 +229,85 @@ namespace WpfJavaLauncher.Views
                 {
                     MessageBox.Show($"换肤失败：{ex.Message}");
                 }
+            }
+        }
+                // ==========================================
+        // 内存智能分配事件（具体位置在类的末尾）
+        // ==========================================
+        private void AutoAllocateMemoryBtn_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string currentVersion = _ctx.CurrentVersion;
+                if (string.IsNullOrEmpty(currentVersion)) currentVersion = _ctx.Settings.LastVersion;
+                if (string.IsNullOrEmpty(currentVersion)) currentVersion = "1.20.1";
+
+                var tempVm = new LaunchViewModel(_ctx);
+                
+                // 【核心修复】接收元组返回值
+                var result = tempVm.GetSmartMemoryRecommendation(currentVersion);
+
+                if (result.IsSuccess)
+                {
+                    // 成功分配
+                    MemoryBox.Text = result.MemoryGb.ToString();
+                    _ctx.Settings.Memory = result.MemoryGb.ToString();
+                    _ctx.SaveSettings();
+
+                    MacMessageBox.Show(result.Message, "智能分配成功");
+                }
+                else
+                {
+                    // 分配失败（可用内存不够）
+                    MacMessageBox.Show(result.Message, "内存不足");
+                }
+            }
+            catch (Exception ex)
+            {
+                MacMessageBox.Show($"智能分配失败：{ex.Message}", "错误");
+            }
+        }
+        private void OptimizeMemoryBtn_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                // 1. 强制 Windows 回收物理内存（EmptyWorkingSet）
+                // 这是 PCL 等启动器常用的做法，把其他进程占用的物理内存压到虚拟内存中
+                NativeMethods.EmptyAllWorkingSets();
+
+                // 2. 顺便清空一下当前的 GC 内存（如果是第一次点，通常没大用，但聊胜于无）
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+
+                // 3. 获取优化后的真实内存并重新分配
+                string currentVersion = _ctx.CurrentVersion;
+                if (string.IsNullOrEmpty(currentVersion)) currentVersion = _ctx.Settings.LastVersion ?? "1.20.1";
+
+                var tempVm = new LaunchViewModel(_ctx);
+                var result = tempVm.GetSmartMemoryRecommendation(currentVersion);
+
+                if (result.IsSuccess)
+                {
+                    MemoryBox.Text = result.MemoryGb.ToString();
+                    _ctx.Settings.Memory = result.MemoryGb.ToString();
+                    
+                    // 4. 自动注入高级 GC 参数（只在原来的输入框为空时注入，不覆盖玩家自己填的）
+                    if (string.IsNullOrWhiteSpace(JvmBox.Text))
+                    {
+                        JvmBox.Text = "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch";
+                    }
+
+                    _ctx.SaveSettings();
+                    MacMessageBox.Show($"内存优化成功！\n\n{result.Message}\n已自动为你填入高级 G1GC 优化参数。", "优化完成");
+                }
+                else
+                {
+                    MacMessageBox.Show(result.Message, "内存不足");
+                }
+            }
+            catch (Exception ex)
+            {
+                MacMessageBox.Show($"内存优化失败：{ex.Message}", "错误");
             }
         }
     }

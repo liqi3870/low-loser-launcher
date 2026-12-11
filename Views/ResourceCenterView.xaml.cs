@@ -43,7 +43,15 @@ namespace WpfJavaLauncher.Views
         {
             _ctx = ctx;
             InitializeComponent();
-
+            // 【新增】监听悬浮球发出的全局取消事件
+            _ctx.CancelAllRequested += () =>
+            {
+                foreach (var cts in _activeDownloads.Values)
+                {
+                    cts.Cancel();
+                }
+                SetStatus("已取消所有下载任务。");
+            };
             // 初始化游戏版本下拉框
             LoadLocalVersions();
 
@@ -502,6 +510,16 @@ if (_currentType == "mod") facetsList.Add($"[\"categories:{_currentLoader}\"]");
                         {
                             try
                             {
+                                // 【新增】前置下载也触发悬浮球
+                                Dispatcher.Invoke(() =>
+                                {
+                                    _ctx.HasActiveDownload = true;
+                                    _ctx.CurrentDownloadTaskName = $"下载前置 Mod...";
+                                    _ctx.GlobalDownloadProgress = 0;
+                                });
+                                _ctx.CurrentDownloadTaskName = $"下载前置 Mod...";
+                                _ctx.GlobalDownloadProgress = 0;
+
                                 foreach (var dep in requiredDeps)
                                 {
                                     token.ThrowIfCancellationRequested();
@@ -649,12 +667,23 @@ if (_currentType == "mod") facetsList.Add($"[\"categories:{_currentLoader}\"]");
                         }
 
                         // 后台下载主文件，使用提前创建的 CTS/token
+                                                // 后台下载主文件，使用提前创建的 CTS/token
                         _ = Task.Run(async () =>
                         {
                             try
                             {
-                                await _ctx.DownloadService.DownloadFileSmartAsync(downloadUrl, savePath, null, targetFile.size, null, token);
+                                // 在后台线程通过 Dispatcher 通知 UI 线程开启悬浮球
+                                Dispatcher.Invoke(() =>
+                                {
+                                    _ctx.HasActiveDownload = true;
+                                    _ctx.GlobalDownloadProgress = 0;
+                                    _ctx.CurrentDownloadTaskName = $"下载 Mod: {selectedMod.title}";
+                                });
 
+                                // 执行真正的下载
+                                await _ctx.DownloadService.DownloadFileSmartAsync(downloadUrl, savePath, null, targetFile.size, null, token);
+                                
+                                // 下载完成
                                 Dispatcher.Invoke(() =>
                                 {
                                     SetStatus($"【{selectedMod.title}】下载完成！已保存到：{savePath}");
@@ -681,6 +710,9 @@ if (_currentType == "mod") facetsList.Add($"[\"categories:{_currentLoader}\"]");
                             {
                                 _activeDownloads.TryRemove(selectedMod.project_id, out _);
                                 cts.Dispose();
+
+                                // 关掉悬浮球
+                                Dispatcher.Invoke(() => { _ctx.HasActiveDownload = false; });
 
                                 // 没有其他下载了，隐藏取消按钮
                                 if (_activeDownloads.Count == 0)
