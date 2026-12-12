@@ -970,7 +970,8 @@ namespace WpfJavaLauncher.ViewModels
                 // 读取正版信息（如果没登录，就用离线）
                 string accessToken = _ctx.Settings.AccessToken ?? "offline";
                 string uuid = _ctx.Settings.MinecraftUuid ?? "";
-
+                // 根据 accessToken 判断是正版还是离线
+                string userType = (accessToken != "offline" && !string.IsNullOrEmpty(accessToken)) ? "msa" : "legacy";
                 if (accessToken == "offline" || string.IsNullOrEmpty(uuid))
                 {
                     // 如果没登录，强制根据当前输入的名字生成离线 UUID
@@ -996,8 +997,9 @@ namespace WpfJavaLauncher.ViewModels
                 string customJvmArgs = _ctx.Settings.CustomJvmArgs?.Trim() ?? "";
                 
                 // 3. 拼装启动参数（确保这一行传入了上面刚读出来的变量）
-                var (classpath, arguments, javaLibraryPath) = _ctx.LaunchService.ParseLaunchArguments(versionJsonPath, version, _minecraftDir, playerName, memoryMb, customJvmArgs, uuid, accessToken);
-
+                var (classpath, arguments, javaLibraryPath) = _ctx.LaunchService.ParseLaunchArguments(
+                    versionJsonPath, version, _minecraftDir, playerName, memoryMb, customJvmArgs, 
+                    uuid, accessToken, userType);
                 var psi = new ProcessStartInfo
                 {
                     FileName = javawExe,

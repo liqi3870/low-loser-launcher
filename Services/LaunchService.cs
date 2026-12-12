@@ -27,7 +27,8 @@ namespace WpfJavaLauncher.Services
         /// 兼容老格式（minecraftArguments 模板）和新格式（arguments.game + arguments.jvm）
         /// </summary>
         public (string classpath, string arguments, string javaLibraryPath) ParseLaunchArguments(
-            string versionJsonPath, string version, string minecraftDir, string playerName, int memoryMb, string customJvmArgs, string uuid, string accessToken)
+                string versionJsonPath, string version, string minecraftDir, string playerName, int memoryMb, string customJvmArgs, 
+                    string uuid, string accessToken, string userType = "legacy")
         {
             string cleanLibrariesDir = Path.Combine(minecraftDir, "libraries").Replace("\\", "/");
 
@@ -73,6 +74,7 @@ namespace WpfJavaLauncher.Services
                 VersionId = versionId,
                 Uuid = uuid,
                 AccessToken = accessToken,
+                UserType = userType,
                 Username = username,
                 LauncherName = launcherName,
                 OsName = osName,
@@ -164,7 +166,7 @@ namespace WpfJavaLauncher.Services
                 sb.Append($"{mainClass} ");
 
                 // minecraftArguments 模板替换后的参数
-                sb.Append($"--username {username} --version {version} --gameDir \"{gameDir}\" --assetsDir \"{assetsDir}\" --assetIndex {assetIndex} --uuid {uuid} --accessToken {accessToken} --userType legacy --versionType release ");
+                sb.Append($"--username {username} --version {version} --gameDir \"{gameDir}\" --assetsDir \"{assetsDir}\" --assetIndex {assetIndex} --uuid {uuid} --accessToken {accessToken} --userType {userType} --versionType release ");
             }
 
             var arguments = sb.ToString().Trim();
@@ -199,6 +201,7 @@ namespace WpfJavaLauncher.Services
             public string VersionId;
             public string Uuid;
             public string AccessToken;
+            public string UserType;
             public string Username;
             public string LauncherName;
             public string OsName;
@@ -312,7 +315,7 @@ namespace WpfJavaLauncher.Services
 
                 var value = ReplacePlaceholders(entry.value, ctx.Classpath, ctx.NativesDir, ctx.GameDir,
                     ctx.AssetsDir, ctx.AssetIndex, ctx.VersionId, ctx.Uuid, ctx.AccessToken, ctx.Username,
-                    ctx.LauncherName, ctx.OsName);
+                    ctx.LauncherName, ctx.OsName, ctx.UserType); // 最后加上 ctx.UserType
                 if (value.Contains("${library_directory}") || value.Contains("/log4j-"))
                 {
                     string dirtyLib = Path.Combine(ctx.NativesDir, "..", "..", "..", "..", "libraries").Replace("\\", "/");
@@ -402,10 +405,9 @@ namespace WpfJavaLauncher.Services
             {
                 if (entry.value == "--demo") continue;
                 if (!PassesRules(entry.rules)) continue;
-
                 var value = ReplacePlaceholders(entry.value, ctx.Classpath, ctx.NativesDir, ctx.GameDir,
                     ctx.AssetsDir, ctx.AssetIndex, ctx.VersionId, ctx.Uuid, ctx.AccessToken, ctx.Username,
-                    ctx.LauncherName, ctx.OsName);
+                    ctx.LauncherName, ctx.OsName, ctx.UserType); // 最后加上 ctx.UserType
 
                 if (string.IsNullOrWhiteSpace(value)) continue;
 
@@ -477,7 +479,7 @@ namespace WpfJavaLauncher.Services
         /// 替换 argument 中的占位符（新格式 arguments 专用）
         /// </summary>
 
-        private static string ReplacePlaceholders(
+private static string ReplacePlaceholders(
     string value,
     string classpath,
     string nativesDir,
@@ -489,7 +491,8 @@ namespace WpfJavaLauncher.Services
     string accessToken,
     string username,
     string launcherName,
-    string osName)
+    string osName,
+    string userType)
         {
             return value
                 // === 老版本变量 ===
@@ -516,10 +519,10 @@ namespace WpfJavaLauncher.Services
                 .Replace("${assets_index_name}", assetIndex)
                 .Replace("${auth_uuid}", uuid)
                 .Replace("${auth_access_token}", accessToken)
-                .Replace("${clientid}", "offline")
-                .Replace("${auth_xuid}", "offline")
+                .Replace("${clientid}", userType == "msa" ? "00000000402b5328" : "offline") // msa 随便填个非空的值
+                .Replace("${auth_xuid}", userType == "msa" ? "" : "offline")
                 .Replace("${version_type}", "release")
-                .Replace("${user_type}", "legacy")
+                .Replace("${user_type}", userType) // 动态替换为 msa 或 legacy
                 .Replace("${launcher_version}", "1.0")
                 .Replace("${resolution_width}", "854")
                 .Replace("${resolution_height}", "480")
