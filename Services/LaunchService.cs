@@ -27,10 +27,9 @@ namespace WpfJavaLauncher.Services
         /// 兼容老格式（minecraftArguments 模板）和新格式（arguments.game + arguments.jvm）
         /// </summary>
         public (string classpath, string arguments, string javaLibraryPath) ParseLaunchArguments(
-            string versionJsonPath, string version, string minecraftDir, string playerName, int memoryMb, string customJvmArgs = "")
+            string versionJsonPath, string version, string minecraftDir, string playerName, int memoryMb, string customJvmArgs, string uuid, string accessToken)
         {
             string cleanLibrariesDir = Path.Combine(minecraftDir, "libraries").Replace("\\", "/");
-            // memoryMb 由调用方传入（默认 4096）
 
             var jsonText = File.ReadAllText(versionJsonPath);
             var versionJson = JsonSerializer.Deserialize<VersionJson>(jsonText,
@@ -45,10 +44,8 @@ namespace WpfJavaLauncher.Services
             var nativesDir = Path.Combine(minecraftDir, "versions", version, "natives");
             var javaLibraryPath = Path.Combine(nativesDir, "windows");
 
-            // 3. 公共占位符值
+            // 3. 公共占位符值（使用传入的 UUID 和 Token）
             var username = playerName;
-            var uuid = GenerateOfflineUuid(username);
-            var accessToken = "offline";
             var assetIndex = versionJson?.assetIndex?.id ?? versionJson?.assets ?? "1.12";
 
             // 【版本隔离】每个版本独立的游戏工作目录
@@ -78,10 +75,10 @@ namespace WpfJavaLauncher.Services
                 AccessToken = accessToken,
                 Username = username,
                 LauncherName = launcherName,
-                 OsName = osName,
-                 MemoryMb = memoryMb,
-                 CustomJvmArgs = customJvmArgs
-             };
+                OsName = osName,
+                MemoryMb = memoryMb,
+                CustomJvmArgs = customJvmArgs
+            };
 
             // 4. 判断是老格式还是新格式
             bool isNewFormat = string.IsNullOrEmpty(versionJson?.minecraftArguments)
@@ -95,7 +92,6 @@ namespace WpfJavaLauncher.Services
             {
                 // ===== 新格式（1.13+）：arguments.jvm + 主类 + arguments.game =====
                 var mainClass = versionJson?.mainClass ?? "net.minecraft.client.main.Main";
-
 
                 // 【核心修复】正确使用 legacyClassPath.file 来加载类路径列表
                 string cpFilePath = Path.Combine(nativesDir, "legacy_classpath.txt");
@@ -112,7 +108,6 @@ namespace WpfJavaLauncher.Services
                 var gameArgs = BuildGameArgs(ctx);
 
                 // 拼装：jvm参数 + 主类 + game参数
-                // DEBUG：临时打印 gameArgs，确认 NeoForge 的 --launchTarget 有没有被带进来
                 _log($"DEBUG gameArgs: {string.Join(" | ", gameArgs)}\r\n");
 
                 // 【核心修复】专门处理 -p 后面的长路径，避免 Java 报 Illegal char <:>
@@ -128,8 +123,6 @@ namespace WpfJavaLauncher.Services
                         {
                             string longPath = jvmArgs[i + 1];
                             // 替换掉可能会导致 Java 解析崩溃的冒号，确保每个 .jar 之间只有分号
-                            // 注意：这里是将 .jar: 替换为 .jar; ，保护盘符的 C: 不被误伤
-                            // 模块路径在 Windows 上必须用 ; 分隔；只替换目录分隔位置，不碰盘符（C:\ 里的 : 前面不是 .jar）
                             longPath = System.Text.RegularExpressions.Regex.Replace(
                                 longPath,
                                 @"\.jar:",
@@ -156,7 +149,6 @@ namespace WpfJavaLauncher.Services
             else
             {
                 // ===== 老格式（1.12.2）：minecraftArguments 模板 =====
-
                 var mainClass = versionJson?.mainClass ?? "net.minecraft.launchwrapper.Launch";
 
                 // 最大内存
@@ -171,8 +163,7 @@ namespace WpfJavaLauncher.Services
                 // 主类
                 sb.Append($"{mainClass} ");
 
-                // minecraftArguments 模板替换后的参数（--version --gameDir --assetsDir --assetIndex --uuid --accessToken --username）
-                // 手动拼装完整的原版参数（修复漏参数闪退问题）
+                // minecraftArguments 模板替换后的参数
                 sb.Append($"--username {username} --version {version} --gameDir \"{gameDir}\" --assetsDir \"{assetsDir}\" --assetIndex {assetIndex} --uuid {uuid} --accessToken {accessToken} --userType legacy --versionType release ");
             }
 

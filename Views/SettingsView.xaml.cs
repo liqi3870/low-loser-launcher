@@ -94,7 +94,14 @@ namespace WpfJavaLauncher.Views
             
             // 绑定按钮点击事件
             SaveGameSettingsBtn.Click += SaveGameSettingsBtn_Click;
-
+            // 初始化 Client ID 并绑定保存事件
+            ClientIdBox.Text = _ctx.Settings.CustomClientId ?? "";
+            SaveClientIdBtn.Click += (s, e) =>
+            {
+                _ctx.Settings.CustomClientId = ClientIdBox.Text.Trim();
+                _ctx.SaveSettings();
+                MacMessageBox.Show("Client ID 已保存！", "保存成功");
+            };
             SaveSplashBtn.Click += SaveSplashBtn_Click;
 
             // 初始化音乐设置

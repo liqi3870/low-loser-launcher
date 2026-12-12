@@ -28,9 +28,35 @@
             <ComboBox ItemsSource="{Binding JavaList}" SelectedItem="{Binding Java}"
                       HorizontalAlignment="Stretch" Margin="0,0,0,15" FontSize="13"/>
 
-                        <!-- 玩家名字 (独占一行) -->
-            <TextBlock Text="玩家名字" Style="{StaticResource FieldLabel}"/>
-            <TextBox Text="{Binding Username, UpdateSourceTrigger=LostFocus}" Margin="0,0,0,15" FontSize="13"/>
+            <!-- 玩家名字 / 账号 -->
+            <TextBlock Text="玩家名字 / 账号" Style="{StaticResource FieldLabel}"/>
+            <Grid Margin="0,0,0,20">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                
+                <!-- 名字输入框 -->
+                <TextBox Grid.Column="0" Text="{Binding Username, UpdateSourceTrigger=LostFocus}" 
+                         IsReadOnly="{Binding IsMicrosoftLoggedIn}"
+                         VerticalContentAlignment="Center" Background="#F8FAFC"/>
+                         
+                <!-- 登录按钮 -->
+                <Button Grid.Column="1" Content="{Binding LoginButtonText}" Command="{Binding MsLoginCommand}" 
+                        IsEnabled="{Binding IsLoginButtonEnabled}"
+                        Margin="10,0,0,0" Padding="15,5" BorderThickness="0">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                            <Setter Property="Background" Value="#10B981"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsMicrosoftLoggedIn}" Value="True">
+                                    <Setter Property="Background" Value="#6B7280"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </Grid>
 
             
             <!-- 游戏语言 -->

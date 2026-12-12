@@ -86,7 +86,7 @@ namespace WpfJavaLauncher.ViewModels
             ClearLogCommand = new RelayCommand(ClearLog);
             CollapseLogCommand = new RelayCommand(CollapseLog);
             SearchModsCommand = new RelayCommand(SearchMods);
-
+            MsLoginCommand = new RelayCommand(async () => await MsLoginAsync());
             // 填充数据 + 加载配置
             RefreshLaunchCombo();
             RefreshLaunchVersionCombo();
@@ -139,7 +139,11 @@ namespace WpfJavaLauncher.ViewModels
                 }
             }
         }
+        // 根据当前 AccessToken 判断是否为正版登录状态
+        public bool IsMicrosoftLoggedIn => _ctx.Settings.AccessToken != "offline" && !string.IsNullOrEmpty(_ctx.Settings.AccessToken);
 
+        // 按钮显示的文字
+        public string LoginButtonText => IsMicrosoftLoggedIn ? "切换为离线" : "微软正版登录";
         private string _memory = "4";
         public string Memory
         {
@@ -211,13 +215,22 @@ namespace WpfJavaLauncher.ViewModels
             }
         }
 
-        private bool _isStartEnabled = true;
+          private bool _isStartEnabled = true;
         /// <summary>启动按钮是否可用（启动中不可用）</summary>
         public bool IsStartEnabled
         {
             get => _isStartEnabled;
             private set => Set(ref _isStartEnabled, value);
         }
+
+        // ====== 在这里加入下面这 6 行 ======
+        private bool _isLoginButtonEnabled = true;
+        public bool IsLoginButtonEnabled
+        {
+            get => _isLoginButtonEnabled;
+            set => Set(ref _isLoginButtonEnabled, value);
+        }
+        // ==================================
 
         private string _startButtonText = "启动游戏";
         public string StartButtonText
@@ -252,7 +265,7 @@ namespace WpfJavaLauncher.ViewModels
         public RelayCommand ClearLogCommand { get; }
         public RelayCommand CollapseLogCommand { get; }
         public RelayCommand SearchModsCommand { get; }
-
+        public RelayCommand MsLoginCommand { get; }
         // ============ 日志桥（供 LauncherContext.LogCallback 调用） ============
 
         public void AppendLog(string msg)
@@ -740,7 +753,77 @@ namespace WpfJavaLauncher.ViewModels
 
             dialog.ShowDialog();
         }
+        private async Task MsLoginAsync()
+        {
+            if (IsMicrosoftLoggedIn)
+            {
+                MacMessageBox.Show("您当前已经处于正版登录状态。\n如需切换回离线模式，请重启启动器。", "提示");
+                return; 
+            }
 
+            string clientId = _ctx.Settings.CustomClientId;
+            if (string.IsNullOrWhiteSpace(clientId))
+            {
+                MacMessageBox.Show("请先在「设置」页面底部的「微软正版登录 (Client ID)」处填入你申请的 Client ID。", "需要配置 ID");
+                return;
+            }
+
+            AppendLog("正在启动微软设备码登录...\r\n");
+            
+            // ===== 锁定 UI =====
+            IsLoginButtonEnabled = false;
+            IsStartEnabled = false;
+            StartButtonText = "等待浏览器登录...";
+
+            try
+            {
+                // 【核心修复】不在这里死等，用 Task.WhenAny 做 60 秒超时控制
+                var loginTask = _ctx.AuthService.LoginAsync(clientId);
+                var timeoutTask = Task.Delay(TimeSpan.FromSeconds(60)); // 60秒超时
+                
+                var completedTask = await Task.WhenAny(loginTask, timeoutTask);
+
+                if (completedTask == timeoutTask)
+                {
+                    // 超时了，直接放弃等待
+                    AppendLog("[提示] 登录超时（60秒未完成），已取消本次登录。\r\n");
+                    MacMessageBox.Show("登录超时，未检测到浏览器操作，已自动取消。", "登录取消");
+                    return;
+                }
+
+                // 如果能走到这里，说明是 loginTask 完成了（无论成功还是报错）
+                var session = await loginTask;
+
+                if (session != null)
+                {
+                    Username = session.Username ?? "Player";
+                    _ctx.Settings.AccessToken = session.AccessToken ?? "offline";
+                    _ctx.Settings.MinecraftUuid = session.UUID ?? "";
+                    _ctx.SaveSettings();
+
+                    OnPropertyChanged(nameof(IsMicrosoftLoggedIn));
+                    OnPropertyChanged(nameof(LoginButtonText));
+
+                    AppendLog($"[正版登录成功] 欢迎回来，{session.Username}！\r\n");
+                    MacMessageBox.Show($"正版登录成功！\n欢迎回来，{session.Username}。", "登录成功");
+                }
+                else
+                {
+                    AppendLog("[提示] 微软登录被取消或失败。\r\n");
+                }
+            }
+            catch (Exception ex)
+            {
+                AppendLog($"[错误] 登录过程中发生异常：{ex.Message}\r\n");
+            }
+            finally
+            {
+                // ===== 无论因为什么原因走到这里（超时、成功、异常），强制解锁 UI =====
+                IsLoginButtonEnabled = true;
+                IsStartEnabled = true;
+                StartButtonText = "启动游戏";
+            }
+        }
         // ============ 启动游戏 ============
 
         private async void StartGame()
@@ -881,9 +964,21 @@ namespace WpfJavaLauncher.ViewModels
                 await _ctx.DownloadService.DownloadAssetsAsync(versionJsonPath, _minecraftDir);
 
                 if (!_ctx.IsLaunching) return;
-
+                // 读取玩家名字
                 string playerName = string.IsNullOrWhiteSpace(Username) ? "Player" : Username.Trim();
+                
+                // 读取正版信息（如果没登录，就用离线）
+                string accessToken = _ctx.Settings.AccessToken ?? "offline";
+                string uuid = _ctx.Settings.MinecraftUuid ?? "";
 
+                if (accessToken == "offline" || string.IsNullOrEmpty(uuid))
+                {
+                    // 如果没登录，强制根据当前输入的名字生成离线 UUID
+                    using var md5 = System.Security.Cryptography.MD5.Create();
+                    var hash = md5.ComputeHash(System.Text.Encoding.UTF8.GetBytes("OfflinePlayer:" + playerName));
+                    uuid = new Guid(hash).ToString("N");
+                    accessToken = "offline";
+                }
 
                 
                 // 1. 从全局配置读取内存
@@ -901,7 +996,7 @@ namespace WpfJavaLauncher.ViewModels
                 string customJvmArgs = _ctx.Settings.CustomJvmArgs?.Trim() ?? "";
                 
                 // 3. 拼装启动参数（确保这一行传入了上面刚读出来的变量）
-                var (classpath, arguments, javaLibraryPath) = _ctx.LaunchService.ParseLaunchArguments(versionJsonPath, version, _minecraftDir, playerName, memoryMb, customJvmArgs);
+                var (classpath, arguments, javaLibraryPath) = _ctx.LaunchService.ParseLaunchArguments(versionJsonPath, version, _minecraftDir, playerName, memoryMb, customJvmArgs, uuid, accessToken);
 
                 var psi = new ProcessStartInfo
                 {

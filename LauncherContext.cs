@@ -20,7 +20,7 @@ namespace WpfJavaLauncher
         public Services.PathManager Paths { get; }
         public Services.ConfigService Config { get; }
         public Services.ModLoaderInstaller ModLoaderInstaller { get; }
-
+        public Services.AuthService AuthService { get; }
         // 跨页共享状态
         public string SelectedJava { get; set; } = string.Empty;
         public bool IsLaunching { get; set; }
@@ -68,6 +68,11 @@ namespace WpfJavaLauncher
         {
             CancelAllRequested?.Invoke();
             DownloadService.CancelAllDownloads();
+            
+            // 【核心修复】强行通知悬浮球隐藏，并且重置进度
+            HasActiveDownload = false; 
+            GlobalDownloadProgress = 0;
+            CurrentDownloadTaskName = "准备下载...";
         }
         
         public string CurrentVersion { get; set; } = string.Empty;
@@ -202,6 +207,7 @@ namespace WpfJavaLauncher
             // 注入游戏目录：runtime 扫描用 .minecraft 根目录，比版本 mods 目录更准确
             JavaScanner = new Services.JavaScanner(msg => LogCallback(msg), () => Paths.GetMinecraftDir());
             ModLoaderInstaller = new Services.ModLoaderInstaller(HttpClient, Paths, DownloadService);
+            AuthService = new Services.AuthService();
             ModLoaderInstaller.Log = msg => LogCallback(msg);
             ModLoaderInstaller.Progress = value => ProgressCallback(value);
             ModLoaderInstaller.Status = status => StatusCallback(status);

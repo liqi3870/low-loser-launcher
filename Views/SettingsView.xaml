@@ -152,6 +152,25 @@
                     </Grid>
                 </StackPanel>
             </Border>
+                        <!-- ================= 分组 3：账号与认证 ================= -->
+            <Border Background="#F8FAFC" CornerRadius="12" Padding="25" Margin="0,0,0,20" BorderBrush="#E2E8F0" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="🔐 账号与认证" FontSize="18" FontWeight="Bold" Foreground="#1E293B" Margin="0,0,0,20"/>
+                    
+                    <TextBlock Text="微软正版登录 (Client ID)" Style="{StaticResource FieldLabel}"/>
+                    <TextBlock Text="为了符合 Mojang 规范，正版登录需自行在 Azure 申请 Client ID。留空则仅支持离线模式。" 
+                               Foreground="#94A3B8" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                    
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="ClientIdBox" Grid.Column="0" Background="#FFFFFF" VerticalContentAlignment="Center"/>
+                        <Button x:Name="SaveClientIdBtn" Grid.Column="1" Content="💾 保存 ID" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Padding="15,5"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
                         <!-- ================= 分组 3：游戏运行参数 ================= -->
             <Border Background="#F8FAFC" CornerRadius="12" Padding="25" Margin="0,0,0,20" BorderBrush="#E2E8F0" BorderThickness="1">
                 <StackPanel>

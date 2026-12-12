@@ -9,7 +9,7 @@ namespace WpfJavaLauncher
         public string LastModDownloadPath { get; set; } = "";
         public string BackgroundImagePath { get; set; } = "";
         public string DownloadSource { get; set; } = "official"; // 默认官方源
-
+        public string CustomClientId { get; set; } = "";
         // 启动器音乐配置
         public bool EnableMusic { get; set; } = false;
         public string MusicPath { get; set; } = "";
@@ -23,5 +23,7 @@ namespace WpfJavaLauncher
         // 主题色配置
         public string ThemeColor { get; set; } = "#2563EB";
         public string CustomJvmArgs { get; set; } = "";
+        public string AccessToken { get; set; } = "offline";
+        public string MinecraftUuid { get; set; } = "";
     }
 }

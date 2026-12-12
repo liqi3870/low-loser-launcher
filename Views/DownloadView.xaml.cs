@@ -71,6 +71,25 @@ namespace WpfJavaLauncher.Views
 
             // 首次显示时自动拉取在线版本列表（弹窗打开即有内容，不用先点刷新）
             Loaded += DownloadView_Loaded;
+            // 【核心修复】订阅全局取消事件，当悬浮球点取消时，强制打断本地下载
+            _ctx.CancelAllRequested += () =>
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    // 如果本地认为正在下载，我们就手动抛出一个取消异常
+                    if (_isDownloading)
+                    {
+                        SetDownloadStatus("❌ 下载已被悬浮球取消。");
+                        _isDownloading = false;
+                        _ctx.IsDownloading = false;
+                        
+                        // 恢复按钮状态
+                        DownloadBtn.Content = "开始下载";
+                        SetBusy(false);
+                        CancelDownloadBtn.Visibility = Visibility.Collapsed;
+                    }
+                });
+            };
         }
 
         private async void DownloadView_Loaded(object sender, RoutedEventArgs e)
