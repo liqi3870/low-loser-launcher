@@ -21,6 +21,7 @@ namespace WpfJavaLauncher
         public Services.ConfigService Config { get; }
         public Services.ModLoaderInstaller ModLoaderInstaller { get; }
         public Services.AuthService AuthService { get; }
+        public Services.TunnelService TunnelService { get; private set; } = null!;
         // 跨页共享状态
         public string SelectedJava { get; set; } = string.Empty;
         public bool IsLaunching { get; set; }
@@ -208,6 +209,7 @@ namespace WpfJavaLauncher
             JavaScanner = new Services.JavaScanner(msg => LogCallback(msg), () => Paths.GetMinecraftDir());
             ModLoaderInstaller = new Services.ModLoaderInstaller(HttpClient, Paths, DownloadService);
             AuthService = new Services.AuthService();
+            TunnelService = new Services.TunnelService(msg => LogCallback(msg));
             ModLoaderInstaller.Log = msg => LogCallback(msg);
             ModLoaderInstaller.Progress = value => ProgressCallback(value);
             ModLoaderInstaller.Status = status => StatusCallback(status);
@@ -216,6 +218,19 @@ namespace WpfJavaLauncher
 
             LoadSettings();
             LoadStats();
+            // 监听进程退出，强行清理所有 EasyTier 残留进程
+            AppDomain.CurrentDomain.ProcessExit += (s, e) =>
+            {
+                try
+                {
+                    var processes = System.Diagnostics.Process.GetProcessesByName("easytier-core");
+                    foreach (var p in processes)
+                    {
+                        p.Kill();
+                    }
+                }
+                catch { }
+            };
         }
     }
 }

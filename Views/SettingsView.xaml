@@ -200,6 +200,28 @@
                             HorizontalAlignment="Left" Padding="20,10" Background="#2563EB"/>
                 </StackPanel>
             </Border>
+
+            <!-- ================= 分组 4：工具设置 ================= -->
+            <Border Background="#F8FAFC" CornerRadius="12" Padding="25" Margin="0,0,0,20" BorderBrush="#E2E8F0" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="🛠️ 工具设置" FontSize="18" FontWeight="Bold" Foreground="#1E293B" Margin="0,0,0,20"/>
+
+                    <TextBlock Text="EasyTier 联机核心" Style="{StaticResource FieldLabel}"/>
+                    <TextBlock Text="用于 P2P 虚拟局域网联机，无需公网 IP。下载后自动解压到程序目录的 EasyTier 文件夹。"
+                               Foreground="#94A3B8" FontSize="12" Margin="0,0,0,10" TextWrapping="Wrap"/>
+
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="InstallEasyTierBtn" Content="📥 一键安装 EasyTier"
+                                Style="{StaticResource PrimaryButton}"
+                                Padding="15,8" Background="#8B5CF6" BorderThickness="0"/>
+                        <ProgressBar x:Name="InstallProgressBar" Width="150" Height="8" Margin="15,0,0,0"
+                                     Minimum="0" Maximum="100" VerticalAlignment="Center"
+                                     Visibility="Collapsed"/>
+                        <TextBlock x:Name="InstallStatusText" Foreground="#3B82F6" FontSize="13"
+                                   VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="380"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

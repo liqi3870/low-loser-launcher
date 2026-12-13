@@ -14,300 +14,176 @@ namespace WpfJavaLauncher.Views
         private readonly LauncherContext _ctx;
         private bool _isDownloading = false;
 
-        // ===== P2P 联机状态 =====
-        private TcpHolePuncher? _puncher;
-        private CancellationTokenSource? _bridgeCts;
-        private string _myIp = "";
-        private int _myPort;
-        private bool _isPunching;
-        private bool _bridgeRunning;
-
         public ToolView(LauncherContext ctx)
         {
             _ctx = ctx;
             InitializeComponent();
 
-            // ---------- 高速下载器 ----------
+            // ================== 高速下载器 ==================
             BrowseBtn.Click += BrowseBtn_Click;
             DownloadBtn.Click += DownloadBtn_Click;
             SavePathBox.Text = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
 
-            // ---------- P2P 联机 ----------
-            PrepareBtn.Click += PrepareBtn_Click;
-            CopyAddrBtn.Click += CopyAddrBtn_Click;
-            PunchBtn.Click += PunchBtn_Click;
-            StopLinkBtn.Click += StopLinkBtn_Click;
-            HostModeRadio.Checked += ModeRadio_Checked;
-            JoinModeRadio.Checked += ModeRadio_Checked;
-            ModeRadio_Checked(this, new RoutedEventArgs()); // 初始化时同步一次按钮文案与字段可见性
+            // ================== 邀请码联机 ==================
+            CreateRoomBtn.Click += CreateRoomBtn_Click;
+            JoinRoomBtn.Click += JoinRoomBtn_Click;
+            StopRoomBtn.Click += StopRoomBtn_Click;
+            CopyCodeBtn.Click += CopyCodeBtn_Click;
 
-            // 当页面被销毁（切到别的页面 / 关窗口）时自动清理网络连接，避免端口与后台任务残留
+            // 页面卸载时，自动清理联机隧道
             this.Unloaded += (s, e) => CloseLink();
         }
 
         // ==================================================
-        // 联机：模式切换
+        // 联机：创建房间
         // ==================================================
-        private void ModeRadio_Checked(object sender, RoutedEventArgs e)
+        private async void CreateRoomBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (HostPortPanel == null || JoinPortPanel == null) return; // InitializeComponent 期间可能为空
+            // 【新增】没装 EasyTier 核心就引导去设置页安装
+            if (!EnsureEasyTierInstalled()) return;
 
-            bool isHost = HostModeRadio.IsChecked == true;
-            HostPortPanel.Visibility = isHost ? Visibility.Visible : Visibility.Collapsed;
-            JoinPortPanel.Visibility = isHost ? Visibility.Collapsed : Visibility.Visible;
-            PunchBtn.Content = isHost ? "🚀 开始打洞（房主）" : "🚀 开始打洞（加入）";
-        }
-
-        // ==================================================
-        // 联机：第 1 步 - 开启监听并获取公网 IP
-        // ==================================================
-        private async void PrepareBtn_Click(object sender, RoutedEventArgs e)
-        {
-            CloseLink();
-
-            PrepareBtn.IsEnabled = false;
-            PrepareBtn.Content = "⏳ 准备中…";
-            MyIpText.Text = "获取中…";
-            MyPortText.Text = "—";
-            CopyAddrBtn.IsEnabled = false;
-
+            CreateRoomBtn.IsEnabled = false;
+            SetLinkStatus("正在启动 EasyTier 核心...");
+            
             try
             {
-                _puncher = new TcpHolePuncher();
-                _myPort = _puncher.Start(0);
-                MyPortText.Text = _myPort.ToString();
-
-                _myIp = await PublicIpHelper.GetPublicIpAsync() ?? "";
-                if (string.IsNullOrEmpty(_myIp))
+                if (_ctx.TunnelService == null)
                 {
-                    MyIpText.Text = "获取失败";
-                    SetLinkStatus("⚠ 无法获取公网 IP（网络受限或被拦截）。可让同学帮你查，或稍后点「重新准备」再试。");
+                    SetLinkStatus("❌ 异常：TunnelService 为空，请检查 LauncherContext 是否实例化。");
+                    CreateRoomBtn.IsEnabled = true;
+                    return;
+                }
+
+                string code = _ctx.TunnelService.GenerateInviteCode();
+                bool ok = await _ctx.TunnelService.StartTunnelAsync(code, isHost: true);
+                if (ok)
+                {
+                    InviteCodeBox.Text = code;
+                    CopyCodeBtn.IsEnabled = true;
+                    StopRoomBtn.IsEnabled = true;
+                    JoinRoomBtn.IsEnabled = false;
+
+                    SetLinkStatus($"✅ 房间已创建！请把邀请码发给朋友。\n\n等待朋友加入后，游戏内开启「对局域网开放」，朋友将自动看到你的房间（或者让他连接 10.144.144.1）。");
+                    GameIpText.Text = "你的虚拟 IP：10.144.144.1";
+                    GameIpText.Visibility = Visibility.Visible;
                 }
                 else
                 {
-                    MyIpText.Text = _myIp;
-                    CopyAddrBtn.IsEnabled = true;
-                    SetLinkStatus($"✅ 已在 {_myPort} 端口开启监听。\n请把「{_myIp}:{_myPort}」发给同学。");
+                    SetLinkStatus("❌ 房间创建失败，请检查是否以管理员身份运行，且 easytier-core.exe 存在。");
+                    CreateRoomBtn.IsEnabled = true;
                 }
             }
             catch (Exception ex)
             {
-                MyIpText.Text = "失败";
-                MyPortText.Text = "—";
-                SetLinkStatus("❌ 开启监听失败：" + ex.Message);
-            }
-            finally
-            {
-                PrepareBtn.IsEnabled = true;
-                PrepareBtn.Content = "🔄 重新准备";
+                // 【关键】把真正的死因打在 UI 上
+                SetLinkStatus($"💥 崩溃原因：{ex.Message}\n\n详细堆栈：\n{ex.StackTrace}");
+                _ctx.LogCallback($"[联机崩溃] {ex}\r\n");
             }
         }
 
         // ==================================================
-        // 联机：复制我的地址
+        // 联机：加入房间
         // ==================================================
-        private void CopyAddrBtn_Click(object sender, RoutedEventArgs e)
+        private async void JoinRoomBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (string.IsNullOrEmpty(_myIp) || _myPort <= 0)
+            // 【新增】没装 EasyTier 核心就引导去设置页安装
+            if (!EnsureEasyTierInstalled()) return;
+
+            string code = InviteCodeBox.Text.Trim();
+            if (code == "XXXX-XXXX" || string.IsNullOrWhiteSpace(code))
             {
-                MacMessageBox.Show("请先「开启监听并获取 IP」。", "提示");
+                MacMessageBox.Show("请先输入朋友的邀请码。", "提示");
                 return;
             }
 
-            string addr = $"{_myIp}:{_myPort}";
-            // 剪贴板偶尔被其他程序占用，重试两次
-            for (int i = 0; i < 2; i++)
-            {
-                try
-                {
-                    Clipboard.SetText(addr);
-                    SetLinkStatus($"📋 已复制：{addr}");
-                    return;
-                }
-                catch
-                {
-                    Thread.Sleep(80);
-                }
-            }
-
-            SetLinkStatus($"⚠ 剪贴板被占用，请手动复制：{addr}");
-            MacMessageBox.Show($"请手动复制：\n{addr}", "剪贴板占用");
-        }
-
-        // ==================================================
-        // 联机：第 2 步 - 打洞并桥接
-        // ==================================================
-        private async void PunchBtn_Click(object sender, RoutedEventArgs e)
-        {
-            if (_isPunching || _bridgeRunning) return;
-
-            if (_puncher == null)
-            {
-                MacMessageBox.Show("请先点「开启监听并获取 IP」准备自己的地址。", "提示");
-                return;
-            }
-
-            string peerIp = PeerIpBox.Text.Trim();
-            if (string.IsNullOrEmpty(peerIp))
-            {
-                MacMessageBox.Show("请填写对方的公网 IP。", "提示");
-                return;
-            }
-
-            if (!int.TryParse(PeerPortBox.Text.Trim(), out int peerPort) || peerPort <= 0 || peerPort > 65535)
-            {
-                MacMessageBox.Show("请填写对方正确的端口（1-65535）。", "提示");
-                return;
-            }
-
-            bool isHost = HostModeRadio.IsChecked == true;
-            int localPort;
-            if (isHost)
-            {
-                if (!int.TryParse(GamePortBox.Text.Trim(), out localPort) || localPort <= 0 || localPort > 65535)
-                {
-                    MacMessageBox.Show("请填写游戏「对局域网开放」后显示的端口。", "提示");
-                    return;
-                }
-            }
-            else
-            {
-                if (!int.TryParse(ForwardPortBox.Text.Trim(), out localPort) || localPort <= 0 || localPort > 65535)
-                {
-                    MacMessageBox.Show("请填写本地转发端口（1-65535，建议 25566）。", "提示");
-                    return;
-                }
-            }
-
-            _isPunching = true;
-            PunchBtn.IsEnabled = false;
-            PrepareBtn.IsEnabled = false;
-            SetLinkStatus($"⏳ 正在与 {peerIp}:{peerPort} 打洞（最多 15 秒，请同学同时点）…");
-
+            JoinRoomBtn.IsEnabled = false;
+            SetLinkStatus("正在加入 EasyTier 网络...");
             try
             {
-                // 提前创建取消令牌：点「断开」时能瞬间中断 15 秒的打洞过程
-                _bridgeCts = new CancellationTokenSource();
-
-                bool ok = await _puncher.PunchAsync(peerIp, peerPort, 15, _bridgeCts.Token);
-                if (!ok)
+                bool ok = await _ctx.TunnelService.StartTunnelAsync(code, isHost: false);
+                if (ok)
                 {
-                    bool cancelled = _bridgeCts?.IsCancellationRequested ?? false;
+                    StopRoomBtn.IsEnabled = true;
+                    CreateRoomBtn.IsEnabled = false;
 
-                    // 只清写取消令牌；监听器保留，方便用户不重新准备直接再点一次
-                    try { _bridgeCts?.Dispose(); } catch { }
-                    _bridgeCts = null;
-
-                    if (cancelled)
-                    {
-                        CloseLink();
-                        SetLinkStatus("⏹ 已取消打洞。");
-                        return;
-                    }
-
-                    SetLinkStatus("❌ 打洞失败：15 秒内没能建立连接。\n可能原因：对方没同时点、双方都在对称 NAT / CGNAT、或有一方挂着代理。可让同学先「重新准备」拿新端口再试。");
-                    return;
-                }
-
-                var peer = _puncher.GetPeerConnection();
-                if (peer == null)
-                {
-                    SetLinkStatus("❌ 打洞返回成功但连接已丢失，请重新准备后再试。");
-                    return;
-                }
-
-                // _bridgeCts 已在打洞前创建，这里只复用同一个令牌
-                _bridgeRunning = true;
-                StopLinkBtn.IsEnabled = true;
-                PunchBtn.IsEnabled = false;
-
-                if (isHost)
-                {
-                    SetLinkStatus($"✅ 已和同学打通！正在把通道接到本地游戏端口 {localPort}…\n同学稍等在游戏里加入即可。");
-                    _ = RunBridgeAsync(() => GameBridge.HostAsync(peer, localPort, _bridgeCts.Token),
-                        "通道已关闭（同学离开或网络中断）");
+                    SetLinkStatus($"✅ 已加入房间！\n\n请在游戏里打开多人游戏，直接连接服务器地址：\n10.144.144.1:25565\n（如果房主开放了局域网，也可以直接刷新看到房间）");
+                    GameIpText.Text = "请连接：10.144.144.1:25565";
+                    GameIpText.Visibility = Visibility.Visible;
                 }
                 else
                 {
-                    SetLinkStatus($"✅ 已和房主打通！\n在 Minecraft → 多人游戏 → 直接连接，输入：127.0.0.1:{localPort}");
-                    _ = RunBridgeAsync(() => GameBridge.JoinAsync(peer, localPort, _bridgeCts.Token),
-                        "通道已关闭（游戏退出或网络中断）");
+                    SetLinkStatus("❌ 加入失败，请检查邀请码是否正确。");
+                    JoinRoomBtn.IsEnabled = true;
                 }
             }
             catch (Exception ex)
             {
-                SetLinkStatus("❌ 打洞异常：" + ex.Message);
+                SetLinkStatus($"❌ 异常：{ex.Message}");
+                JoinRoomBtn.IsEnabled = true;
             }
-            finally
-            {
-                _isPunching = false;
-                if (!_bridgeRunning)
-                {
-                    PunchBtn.IsEnabled = true;
-                    PrepareBtn.IsEnabled = true;
-                }
-            }
-        }
-
-        /// <summary>后台跑桥接，结束后清理 UI 状态。</summary>
-        private async Task RunBridgeAsync(Func<Task> bridge, string closedMessage)
-        {
-            try
-            {
-                await bridge();
-            }
-            catch (OperationCanceledException)
-            {
-                // 用户主动断开，无需提示
-            }
-            catch (Exception ex)
-            {
-                CloseLink();
-                SetLinkStatus("❌ 桥接中断：" + ex.Message);
-                return;
-            }
-
-            CloseLink();
-            SetLinkStatus("ℹ " + closedMessage);
         }
 
         // ==================================================
         // 联机：断开
         // ==================================================
-        private void StopLinkBtn_Click(object sender, RoutedEventArgs e)
+
+        /// <summary>
+        /// 检查 EasyTier 核心是否已安装；未安装则弹窗询问是否跳去「设置」页安装。
+        /// 返回 false 表示调用方应立即中止。
+        /// </summary>
+        private bool EnsureEasyTierInstalled()
+        {
+            if (_ctx.TunnelService.IsInstalled()) return true;
+
+            bool goSettings = MacMessageBox.Confirm(
+                "未检测到 EasyTier 联机核心，是否前往「设置」页面进行一键安装？",
+                "缺少联机组件");
+
+            if (goSettings)
+            {
+                // 切到设置页（由 MainWindow 的导航 RadioButton 触发页面切换与动画）
+                if (Window.GetWindow(this) is MainWindow mw && mw.NavSettings != null)
+                    mw.NavSettings.IsChecked = true;
+            }
+
+            return false;
+        }
+        private void StopRoomBtn_Click(object sender, RoutedEventArgs e)
         {
             CloseLink();
-            SetLinkStatus("⏹ 已断开连接。");
+            SetLinkStatus("⏹ 联机已断开。");
         }
 
-        /// <summary>清理打洞器与桥接，UI 恢复到初始可操作状态。</summary>
-        private void CloseLink()
+        // ==================================================
+        // 联机：复制邀请码
+        // ==================================================
+        private void CopyCodeBtn_Click(object sender, RoutedEventArgs e)
         {
-            try { _bridgeCts?.Cancel(); } catch { }
-            try { _bridgeCts?.Dispose(); } catch { }
-            _bridgeCts = null;
-
-            try { _puncher?.Dispose(); } catch { }
-            _puncher = null;
-
-            _bridgeRunning = false;
-            _isPunching = false;
-            _myIp = "";
-            _myPort = 0;
-
-            if (MyIpText != null) MyIpText.Text = "未获取";
-            if (MyPortText != null) MyPortText.Text = "—";
-            if (CopyAddrBtn != null) CopyAddrBtn.IsEnabled = false;
-            if (PunchBtn != null) PunchBtn.IsEnabled = true;
-            if (StopLinkBtn != null) StopLinkBtn.IsEnabled = false;
-            if (PrepareBtn != null)
+            try
             {
-                PrepareBtn.IsEnabled = true;
-                PrepareBtn.Content = "🔄 开启监听并获取 IP";
+                Clipboard.SetText(InviteCodeBox.Text);
+                SetLinkStatus("📋 邀请码已复制到剪贴板。");
+            }
+            catch
+            {
+                MacMessageBox.Show("复制失败，请手动选择复制。", "提示");
             }
         }
 
-        /// <summary>状态栏文本（可能被后台线程调用）。</summary>
+        /// <summary>清理联机状态，重置 UI</summary>
+        private void CloseLink()
+        {
+            _ctx.TunnelService.StopTunnel();
+
+            InviteCodeBox.Text = "XXXX-XXXX";
+            CopyCodeBtn.IsEnabled = false;
+            CreateRoomBtn.IsEnabled = true;
+            JoinRoomBtn.IsEnabled = true;
+            StopRoomBtn.IsEnabled = false;
+            GameIpText.Visibility = Visibility.Collapsed;
+        }
+
+        /// <summary>状态栏文本（异步安全）</summary>
         private void SetLinkStatus(string text)
         {
             if (!Dispatcher.CheckAccess())

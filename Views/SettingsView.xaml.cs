@@ -111,6 +111,78 @@ namespace WpfJavaLauncher.Views
             BrowseMusicBtn.Click += BrowseMusicBtn_Click;
             EnableMusicCheck.Checked += EnableMusicCheck_Changed;
             EnableMusicCheck.Unchecked += EnableMusicCheck_Changed;
+
+            // ================== 工具设置：EasyTier 联机核心 ==================
+            InstallEasyTierBtn.Click += InstallEasyTierBtn_Click;
+            RefreshEasyTierButtonState();
+        }
+
+        /// <summary>根据 EasyTier 是否已安装，刷新安装按钮的文案与颜色</summary>
+        private void RefreshEasyTierButtonState()
+        {
+            if (_ctx.TunnelService.IsInstalled())
+            {
+                InstallEasyTierBtn.Content = "✅ 已安装";
+                InstallEasyTierBtn.Background = new SolidColorBrush(Color.FromRgb(16, 185, 129)); // 绿色
+                InstallEasyTierBtn.Foreground = Brushes.White;
+                InstallEasyTierBtn.IsEnabled = false;
+                InstallStatusText.Text = "EasyTier 核心已就绪，可直接去「实用工具」页面开房间。";
+            }
+            else
+            {
+                InstallEasyTierBtn.Content = "📥 一键安装 EasyTier";
+                InstallEasyTierBtn.Background = new SolidColorBrush(Color.FromRgb(139, 92, 246));
+                InstallEasyTierBtn.Foreground = Brushes.White;
+                InstallEasyTierBtn.IsEnabled = true;
+                InstallStatusText.Text = "";
+            }
+        }
+
+        private async void InstallEasyTierBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ctx.TunnelService.IsInstalled())
+            {
+                MacMessageBox.Show("EasyTier 已经安装好了，无需重复安装。", "提示");
+                return;
+            }
+
+            InstallEasyTierBtn.IsEnabled = false;
+            InstallEasyTierBtn.Content = "正在安装...";
+            InstallProgressBar.Visibility = Visibility.Visible;
+            InstallProgressBar.Value = 0;
+            InstallStatusText.Foreground = new SolidColorBrush(Color.FromRgb(59, 130, 246));
+            InstallStatusText.Text = "准备下载...";
+
+            bool success = await _ctx.TunnelService.InstallEasyTierAsync(p =>
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    InstallProgressBar.Value = p;
+                    InstallStatusText.Text = p >= 100 ? "正在解压..." : $"下载中 {p}%";
+                }));
+            });
+
+            if (success)
+            {
+                InstallProgressBar.Value = 100;
+                InstallProgressBar.Visibility = Visibility.Collapsed;
+                InstallStatusText.Foreground = new SolidColorBrush(Color.FromRgb(16, 185, 129));
+                InstallStatusText.Text = "✅ 安装成功";
+                InstallEasyTierBtn.Content = "✅ 已安装";
+                InstallEasyTierBtn.Background = new SolidColorBrush(Color.FromRgb(16, 185, 129));
+                InstallEasyTierBtn.Foreground = Brushes.White;
+                InstallEasyTierBtn.IsEnabled = false;
+                MacMessageBox.Show("EasyTier 联机核心安装成功！\n请前往「实用工具」页面使用。", "安装成功");
+            }
+            else
+            {
+                InstallProgressBar.Visibility = Visibility.Collapsed;
+                InstallStatusText.Foreground = new SolidColorBrush(Color.FromRgb(239, 68, 68));
+                InstallStatusText.Text = "❌ 安装失败，请检查网络或查看运行日志";
+                InstallEasyTierBtn.Content = "📥 一键安装 EasyTier";
+                InstallEasyTierBtn.IsEnabled = true;
+                MacMessageBox.Show("安装失败，请检查网络是否连通，或查看运行日志。", "错误");
+            }
         }
 
         private void BrowseBtn_Click(object sender, RoutedEventArgs e)

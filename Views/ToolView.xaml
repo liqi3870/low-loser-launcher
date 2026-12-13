@@ -71,94 +71,47 @@
         <StackPanel Orientation="Vertical" Margin="0,0,15,0">
             <TextBlock Text="实用工具" Style="{StaticResource PageTitle}"/>
 
-            <!-- ==================== 卡片 1：P2P 联机 ==================== -->
+            <!-- ==================== 卡片 1：EasyTier 邀请码联机 ==================== -->
             <Border Style="{StaticResource CardStyle}" Margin="0,0,0,25">
                 <StackPanel>
-                    <TextBlock Text="🌐 P2P 联机" FontSize="18" FontWeight="Bold" Foreground="#1E293B"/>
-                    <TextBlock Text="无需端口映射，通过 TCP 同时打开直接连到同学。双方交换地址后几乎同时点「开始打洞」。若任一方挂了全局代理 / 对称 NAT，可能打不通。"
+                    <TextBlock Text="🌐 一键联机 (邀请码)" FontSize="18" FontWeight="Bold" Foreground="#1E293B"/>
+                    <TextBlock Text="无需公网 IP，无视 NAT。基于 EasyTier 虚拟局域网，实现和同学像局域网一样联机。"
                                Foreground="#64748B" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,18"/>
 
-                    <!-- 模式切换 -->
-                    <Border Background="#F1F5F9" CornerRadius="10" Padding="4" HorizontalAlignment="Left" Margin="0,0,0,20">
-                        <StackPanel Orientation="Horizontal">
-                            <RadioButton x:Name="HostModeRadio" Content="🏠 我开房" GroupName="LinkMode"
-                                         Style="{StaticResource SegmentRadio}" IsChecked="True"/>
-                            <RadioButton x:Name="JoinModeRadio" Content="🚪 我加入" GroupName="LinkMode"
-                                         Style="{StaticResource SegmentRadio}" Margin="4,0,0,0"/>
-                        </StackPanel>
-                    </Border>
+                    <!-- 邀请码输入框 -->
+                    <TextBlock Text="联机邀请码" Style="{StaticResource FieldLabel}"/>
+                    <Grid Margin="0,0,0,15">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="InviteCodeBox" Grid.Column="0" FontSize="14" FontFamily="Consolas" 
+                                 Text="XXXX-XXXX" IsEnabled="False"
+                                 VerticalContentAlignment="Center" Background="#F8FAFC"/>
+                        <Button x:Name="CopyCodeBtn" Grid.Column="1" Content="📋 复制" 
+                                Style="{StaticResource LinkButton}" Margin="10,0,0,0" 
+                                IsEnabled="False"/>
+                    </Grid>
 
-                    <!-- 第 1 步 -->
-                    <TextBlock Text="第 1 步 · 准备我的地址" FontWeight="Bold" FontSize="14" Foreground="#1E293B" Margin="0,0,0,10"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                        <TextBlock Text="公网 IP" Style="{StaticResource FieldLabel}"
-                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <TextBlock x:Name="MyIpText" Text="未获取" VerticalAlignment="Center"
-                                   FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="#1E293B"
-                                   Margin="0,0,28,0"/>
-                        <TextBlock Text="端口" Style="{StaticResource FieldLabel}"
-                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <TextBlock x:Name="MyPortText" Text="—" VerticalAlignment="Center"
-                                   FontFamily="Consolas" FontSize="14" FontWeight="Bold" Foreground="#1E293B"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                        <Button x:Name="PrepareBtn" Content="🔄 开启监听并获取 IP" Style="{StaticResource LinkButton}"
-                                Background="#F2F2F7" Foreground="#475569" BorderBrush="#E2E8F0" BorderThickness="1"/>
-                        <Button x:Name="CopyAddrBtn" Content="📋 复制我的地址" Style="{StaticResource LinkButton}"
+                    <!-- 操作按钮 -->
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,20">
+                        <Button x:Name="CreateRoomBtn" Content="🏠 创建联机房间" Style="{StaticResource PrimaryButton}"
+                                Padding="20,10" FontSize="14" Background="#10B981" BorderThickness="0"/>
+                        <Button x:Name="JoinRoomBtn" Content="🚪 加入联机房间" Style="{StaticResource PrimaryButton}"
+                                Margin="10,0,0,0" Padding="20,10" FontSize="14" Background="#3B82F6" BorderThickness="0"/>
+                        <Button x:Name="StopRoomBtn" Content="⏹ 断开联机" Style="{StaticResource LinkButton}"
                                 Margin="10,0,0,0" IsEnabled="False"
-                                Background="#E0F2FE" Foreground="#0284C7" BorderBrush="#BAE6FD" BorderThickness="1"/>
-                    </StackPanel>
-                    <TextBlock Style="{StaticResource HintText}" Margin="0,0,0,20"
-                               Text="先把这串 IP:端口 发给同学。双方都准备好后，再同时点下面的「开始打洞」（15 秒内）。"/>
-
-                    <!-- 第 2 步 -->
-                    <TextBlock Text="第 2 步 · 填写对方信息并打洞" FontWeight="Bold" FontSize="14" Foreground="#1E293B" Margin="0,0,0,10"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                        <TextBlock Text="对方 IP" Style="{StaticResource FieldLabel}"
-                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <TextBox x:Name="PeerIpBox" Width="230" FontSize="13" FontFamily="Consolas"
-                                 ToolTip="同学的公网 IP，例如 114.114.114.114"/>
-                        <TextBlock Text="端口" Style="{StaticResource FieldLabel}"
-                                   VerticalAlignment="Center" Margin="18,0,10,0"/>
-                        <TextBox x:Name="PeerPortBox" Width="110" FontSize="13" FontFamily="Consolas"
-                                 ToolTip="同学页面显示的端口"/>
-                    </StackPanel>
-
-                    <!-- 房主：游戏局域网端口 -->
-                    <StackPanel x:Name="HostPortPanel" Orientation="Horizontal" Margin="0,0,0,8">
-                        <TextBlock Text="游戏局域网端口" Style="{StaticResource FieldLabel}"
-                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <TextBox x:Name="GamePortBox" Width="110" FontSize="13" FontFamily="Consolas"
-                                 ToolTip="游戏里「对局域网开放」后聊天栏显示的端口号"/>
-                        <TextBlock Text="游戏里点「对局域网开放」后，聊天栏会显示端口" Style="{StaticResource HintText}"
-                                   VerticalAlignment="Center" Margin="14,0,0,0" MaxWidth="320"/>
-                    </StackPanel>
-
-                    <!-- 加入者：本地转发端口 -->
-                    <StackPanel x:Name="JoinPortPanel" Orientation="Horizontal" Margin="0,0,0,8"
-                                Visibility="Collapsed">
-                        <TextBlock Text="本地转发端口" Style="{StaticResource FieldLabel}"
-                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <TextBox x:Name="ForwardPortBox" Width="110" Text="25566" FontSize="13" FontFamily="Consolas"
-                                 ToolTip="Minecraft 将连接 127.0.0.1:此端口"/>
-                        <TextBlock Text="连接成功后，在游戏里直连 127.0.0.1:此端口" Style="{StaticResource HintText}"
-                                   VerticalAlignment="Center" Margin="14,0,0,0" MaxWidth="320"/>
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                        <Button x:Name="PunchBtn" Content="🚀 开始打洞" Style="{StaticResource PrimaryButton}"
-                                Padding="26,10" FontSize="14" MinWidth="170"
-                                Background="{DynamicResource ThemePrimary}"/>
-                        <Button x:Name="StopLinkBtn" Content="⏹ 断开" Style="{StaticResource LinkButton}"
-                                Margin="12,0,0,0" IsEnabled="False"
                                 Background="#FEF2F2" Foreground="#DC2626" BorderBrush="#FCA5A5" BorderThickness="1"/>
                     </StackPanel>
 
-                    <!-- 状态 -->
-                    <Border Background="#F8FAFC" CornerRadius="10" Padding="14,12" Margin="0,18,0,0"
+                    <!-- 状态面板 -->
+                    <Border Background="#F8FAFC" CornerRadius="10" Padding="14,12" Margin="0,10,0,0"
                             BorderBrush="#E2E8F0" BorderThickness="1">
-                        <TextBlock x:Name="LinkStatusText" Text="等待操作…" FontSize="12.5" Foreground="#475569"
-                                   FontFamily="Consolas" TextWrapping="Wrap"/>
+                        <StackPanel>
+                            <TextBlock x:Name="LinkStatusText" Text="等待操作…" FontSize="12.5" Foreground="#475569"
+                                       FontFamily="Consolas" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="GameIpText" Text="" FontSize="14" FontWeight="Bold" Foreground="#2563EB" Margin="0,10,0,0" Visibility="Collapsed"/>
+                        </StackPanel>
                     </Border>
                 </StackPanel>
             </Border>
