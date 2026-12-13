@@ -537,8 +537,7 @@ namespace WpfJavaLauncher.ViewModels
 
         private string GetGameDir(string version)
         {
-            string gameDir = Path.Combine(_minecraftDir, "versions", version, "game");
-            return Directory.Exists(gameDir) ? gameDir : _minecraftDir;
+            return Path.Combine(_minecraftDir, "versions", version); // 直接返回版本目录
         }
 
         // ============ 日志折叠 ============

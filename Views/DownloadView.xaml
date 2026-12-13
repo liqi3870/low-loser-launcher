@@ -297,19 +297,25 @@
 
                 <!-- 操作按钮 -->
                 <WrapPanel Grid.Row="2" Grid.ColumnSpan="3">
-                    <Button x:Name="DownloadBtn" Content="开始下载" Style="{StaticResource PrimaryButton}"
+                    <Button x:Name="DownloadBtn" Content="下载原版" Style="{StaticResource PrimaryButton}"
                             Margin="0,0,8,8" Padding="20,9" FontSize="14"
                             Background="{DynamicResource ThemePrimary}"/>
                     <Button x:Name="CancelDownloadBtn" Content="🛑 取消下载" Style="{StaticResource PrimaryButton}"
                             Margin="0,0,8,8" Padding="16,9" FontSize="14"
                             Background="#DC2626" Visibility="Collapsed"/>
-                    <Button x:Name="FabricBtn" Content="安装 Fabric" Style="{StaticResource PrimaryButton}"
+                    
+                    <Button x:Name="FabricBtn" Content="下载 Fabric版" Style="{StaticResource PrimaryButton}"
                             Margin="0,0,8,8" Padding="16,9" FontSize="14" Background="#64748B"/>
-                    <Button x:Name="QuiltBtn" Content="安装 Quilt" Style="{StaticResource PrimaryButton}"
+                    <Button x:Name="QuiltBtn" Content="下载 Quilt版" Style="{StaticResource PrimaryButton}"
                             Margin="0,0,8,8" Padding="16,9" FontSize="14" Background="#10B981"/>
-                    <Button x:Name="NeoForgeBtn" Content="安装 NeoForge" Style="{StaticResource PrimaryButton}"
+                    
+                    <!-- 统一尺寸的 Forge 和 NeoForge -->
+                    <Button x:Name="ForgeBtn" Content="下载 Forge版" Style="{StaticResource PrimaryButton}"
+                            Margin="0,0,8,8" Padding="16,9" FontSize="14" Background="#3B82F6"/>
+                    <Button x:Name="NeoForgeBtn" Content="下载 NeoForge版" Style="{StaticResource PrimaryButton}"
                             Margin="0,0,8,8" Padding="16,9" FontSize="14" Background="#8B5CF6"
-                            Visibility="Collapsed"/>
+                            Visibility="Visible"/> <!-- 改成 Visible 显示出来 -->
+                            
                     <Button x:Name="ImportModpackBtn" Content="导入整合包 (.mrpack)" Style="{StaticResource PrimaryButton}"
                             Margin="0,0,0,8" Padding="16,9" FontSize="14" Background="#EC4899"/>
                 </WrapPanel>

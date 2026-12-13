@@ -65,6 +65,7 @@ namespace WpfJavaLauncher.Views
             CancelDownloadBtn.Click += CancelDownloadBtn_Click;
             FabricBtn.Click += FabricBtn_Click;
             QuiltBtn.Click += QuiltBtn_Click;
+            ForgeBtn.Click += ForgeBtn_Click;
             NeoForgeBtn.Click += NeoForgeBtn_Click;
             ImportModpackBtn.Click += ImportModpackBtn_Click;
             SourceCombo.SelectionChanged += SourceCombo_SelectionChanged;
@@ -134,8 +135,9 @@ namespace WpfJavaLauncher.Views
             DownloadBtn.IsEnabled = !busy;
             FabricBtn.IsEnabled = !busy;
             QuiltBtn.IsEnabled = !busy;
-            ImportModpackBtn.IsEnabled = !busy;
+            ForgeBtn.IsEnabled = !busy;   // 加上这行
             NeoForgeBtn.IsEnabled = !busy;
+            ImportModpackBtn.IsEnabled = !busy;
         }
 
         /// <summary>下载/安装完成后通知启动页刷新版本下拉框</summary>
@@ -566,10 +568,14 @@ namespace WpfJavaLauncher.Views
         private async void FabricBtn_Click(object sender, RoutedEventArgs e)
         {
             if (_isDownloading) return;
-            _ctx.DownloadService.DownloadSource = (SourceCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "bmclapi";
-
-            string? selectedVersion = ShowVanillaSelectionDialog("选择 Fabric 基础原版");
-            if (string.IsNullOrEmpty(selectedVersion)) return;
+            
+            // 直接使用界面上选中的版本
+            string? selectedVersion = _selectedVersion;
+            if (string.IsNullOrEmpty(selectedVersion))
+            {
+                MacMessageBox.Show("请先在上方列表中选择一个原版版本！", "提示");
+                return;
+            }
 
             SetBusy(true);
             try
@@ -578,32 +584,47 @@ namespace WpfJavaLauncher.Views
                 _ctx.GlobalDownloadProgress = 0;
                 _ctx.CurrentDownloadTaskName = $"Fabric {selectedVersion}";
 
-                bool ok = await _ctx.ModLoaderInstaller.InstallFabricAsync(selectedVersion.Trim());
-                if (ok) { /* 提示成功 */ }
+                bool ok = await _ctx.ModLoaderInstaller.InstallFabricAsync(selectedVersion);
+                if (ok)
+                {
+                    NotifyVersionsChanged();
+                    MacMessageBox.Show($"Fabric 已成功安装到版本列表！\n请前往「启动游戏」页面启动。", "安装成功");
+                }
+            }
+            catch (Exception ex)
+            {
+                SetDownloadStatus($"安装 Fabric 失败：{ex.Message}");
             }
             finally
             {
                 SetBusy(false);
-                _ctx.HasActiveDownload = false; // 收尾
+                _ctx.HasActiveDownload = false;
             }
         }
 
         private async void QuiltBtn_Click(object sender, RoutedEventArgs e)
         {
             if (_isDownloading) return;
-            _ctx.DownloadService.DownloadSource = (SourceCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "bmclapi";
-
-            string? selectedVersion = ShowVanillaSelectionDialog("选择 Quilt 基础原版");
-            if (string.IsNullOrEmpty(selectedVersion)) return;
+            
+            string? selectedVersion = _selectedVersion;
+            if (string.IsNullOrEmpty(selectedVersion))
+            {
+                MacMessageBox.Show("请先在上方列表中选择一个原版版本！", "提示");
+                return;
+            }
 
             SetBusy(true);
             try
-            {   
-                bool ok = await _ctx.ModLoaderInstaller.InstallQuiltAsync(selectedVersion.Trim());
+            {
+                _ctx.HasActiveDownload = true;
+                _ctx.GlobalDownloadProgress = 0;
+                _ctx.CurrentDownloadTaskName = $"Quilt {selectedVersion}";
+
+                bool ok = await _ctx.ModLoaderInstaller.InstallQuiltAsync(selectedVersion);
                 if (ok)
                 {
-                    NotifyVersionsChanged(); // 加这一行
-                    MacMessageBox.Show("Quilt 已成功安装到版本列表！\n请前往「启动游戏」页面启动。", "安装成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                    NotifyVersionsChanged();
+                    MacMessageBox.Show($"Quilt 已成功安装到版本列表！\n请前往「启动游戏」页面启动。", "安装成功");
                 }
             }
             catch (Exception ex)
@@ -613,9 +634,42 @@ namespace WpfJavaLauncher.Views
             finally
             {
                 SetBusy(false);
+                _ctx.HasActiveDownload = false;
             }
         }
+        private async void ForgeBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isDownloading) return;
+            _ctx.DownloadService.DownloadSource = (SourceCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "bmclapi";
 
+            string? selectedVersion = ShowVanillaSelectionDialog("选择 Forge 基础原版");
+            if (string.IsNullOrEmpty(selectedVersion)) return;
+
+            SetBusy(true);
+            try
+            {
+                _ctx.HasActiveDownload = true;
+                _ctx.GlobalDownloadProgress = 0;
+                _ctx.CurrentDownloadTaskName = $"Forge {selectedVersion}";
+
+                bool ok = await _ctx.ModLoaderInstaller.InstallForgeAsync(selectedVersion.Trim());
+                if (ok)
+                {
+                    NotifyVersionsChanged();
+                    MacMessageBox.Show("Forge 已成功安装到版本列表！\n请前往「启动游戏」页面启动。", "安装成功");
+                }
+            }
+            catch (Exception ex)
+            {
+                SetDownloadStatus($"安装 Forge 失败：{ex.Message}");
+                AppendLog($"\r\n[致命错误] {ex.ToString()}\r\n");
+            }
+            finally
+            {
+                SetBusy(false);
+                _ctx.HasActiveDownload = false;
+            }
+        }
         private async void NeoForgeBtn_Click(object sender, RoutedEventArgs e)
         {
             if (_isDownloading) return;
@@ -670,7 +724,7 @@ namespace WpfJavaLauncher.Views
 
             string minecraftDir = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
             string targetVersionDir = Path.Combine(minecraftDir, "versions", modpackName);
-            string gameDir = Path.Combine(targetVersionDir, "game"); // 整合包独立游戏目录
+            string gameDir = targetVersionDir; // 【修改】直接就是版本根目录，不要 game 了
             string tempExtractDir = Path.Combine(Path.GetTempPath(), "LLL_Modpack_" + Guid.NewGuid().ToString("N"));
 
             SetBusy(true);
@@ -862,7 +916,7 @@ namespace WpfJavaLauncher.Views
                         string relativePath = file.path;
                         if (relativePath.StartsWith("mods/"))
                         {
-                            relativePath = relativePath.Replace("mods/", "game/mods/");
+
                         }
                         string savePath = Path.Combine(targetVersionDir, relativePath.Replace("/", "\\"));
                         Directory.CreateDirectory(Path.GetDirectoryName(savePath)!);

@@ -49,8 +49,8 @@ namespace WpfJavaLauncher.Services
             var username = playerName;
             var assetIndex = versionJson?.assetIndex?.id ?? versionJson?.assets ?? "1.12";
 
-            // 【版本隔离】每个版本独立的游戏工作目录
-            var gameDir = Path.Combine(minecraftDir, "versions", version, "game");
+            // 【版本隔离】直接使用版本文件夹作为工作目录
+            var gameDir = Path.Combine(minecraftDir, "versions", version);
             Directory.CreateDirectory(gameDir);
 
             var assetsDir = Path.Combine(minecraftDir, "assets");

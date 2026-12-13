@@ -5,9 +5,13 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
-using System.Text.Json;
+using System.Text.Json;      // <--- 保留这一个
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using CmlLib.Core;
+using CmlLib.Core.Installer.Forge;
+using CmlLib.Core.Installers;
+
 
 namespace WpfJavaLauncher.Services
 {
@@ -21,16 +25,14 @@ namespace WpfJavaLauncher.Services
         private readonly HttpClient _http;
         private readonly PathManager _paths;
         private readonly DownloadService _download;
+        private readonly MinecraftLauncher _launcher; // 【修改】使用 Launcher
 
         // UI 回调（由 View 注入，或经 LauncherContext 转发）
         public Action<string> Log { get; set; } = _ => { };
         public Action<int> Progress { get; set; } = _ => { };
         public Action<string> Status { get; set; } = _ => { };
 
-        /// <summary>安装完成后通知（View 据此刷新版本列表）。</summary>
         public event Action? VersionsChanged;
-
-        /// <summary>当前选中的 Java 路径（由 LauncherContext.SelectedJava 提供）。</summary>
         public Func<string> SelectedJavaProvider { get; set; } = () => "";
 
         public ModLoaderInstaller(HttpClient http, PathManager paths, DownloadService download)
@@ -38,6 +40,10 @@ namespace WpfJavaLauncher.Services
             _http = http;
             _paths = paths;
             _download = download;
+
+            // 【修改】初始化 CmlLib 的 Launcher
+            var minecraftPath = new MinecraftPath(MinecraftDir);
+            _launcher = new MinecraftLauncher(minecraftPath);
         }
 
         private string MinecraftDir => _paths.GetMinecraftDir();
@@ -79,23 +85,72 @@ namespace WpfJavaLauncher.Services
             string selectedVersion)
         {
             selectedVersion = selectedVersion.Trim();
-            string minecraftDir = MinecraftDir;
-
-            string? realVanillaVersion = GetRealVanillaVersion(selectedVersion, minecraftDir);
+            
+            string? realVanillaVersion = GetRealVanillaVersion(selectedVersion, MinecraftDir);
             if (string.IsNullOrEmpty(realVanillaVersion))
             {
-                Status($"无法解析版本 {selectedVersion} 的真实原版对应关系，请确保它是基于标准原版下载的。");
+                Status($"无法解析版本 {selectedVersion} 的真实原版对应关系。");
                 return false;
             }
 
             string baseVersion = realVanillaVersion;
+            string vanillaJsonPath = Path.Combine(MinecraftDir, "versions", baseVersion, $"{baseVersion}.json");
+            string vanillaJarPath = Path.Combine(MinecraftDir, "versions", baseVersion, $"{baseVersion}.jar");
 
             try
             {
-                Progress(0);
-                Status($"检测到本地原版 {baseVersion}，正在获取 {loaderDisplay} 版本信息...");
+                // 【核心修复】自动下载缺失的原版文件（使用启动器自己的 DownloadService）
+                if (!File.Exists(vanillaJsonPath) || !File.Exists(vanillaJarPath))
+                {
+                    Status($"本地缺少原版 {baseVersion}，正在自动下载游戏本体...");
+                    
+                    // 1. 从官方获取原版下载地址
+                    string manifestJson = await _http.GetStringAsync("https://launchermeta.mojang.com/mc/game/version_manifest.json");
+                    var manifest = JsonSerializer.Deserialize<VersionManifest>(manifestJson);
+                    var versionEntry = manifest?.versions?.FirstOrDefault(v => v.id == baseVersion);
+                    
+                    if (versionEntry == null)
+                    {
+                        Status($"未找到原版 {baseVersion} 的下载信息");
+                        return false;
+                    }
 
-                Log($"请求 {loaderDisplay} 版本列表的 URL: {metaBase}/{baseVersion}\r\n");
+                    string versionJsonText = await _http.GetStringAsync(versionEntry.url);
+                    var versionJson = JsonSerializer.Deserialize<VersionJson>(versionJsonText);
+
+                    // 2. 确保文件夹存在并下载 client.jar
+                    Directory.CreateDirectory(Path.GetDirectoryName(vanillaJsonPath)!);
+                    var jarUrl = versionJson?.downloads?.client?.url;
+                    if (!string.IsNullOrEmpty(jarUrl))
+                    {
+                        Status($"正在下载原版 {baseVersion}.jar...");
+                        // 注意：这里直接用你之前的 DownloadService
+                        await _download.DownloadFileSmartAsync(
+                            jarUrl, vanillaJarPath,
+                            versionJson?.downloads?.client?.sha1,
+                            versionJson?.downloads?.client?.size ?? 0);
+                    }
+                    else
+                    {
+                        throw new Exception("无法获取 client.jar 的下载地址");
+                    }
+
+                    // 3. 保存原版 JSON
+                    await File.WriteAllTextAsync(vanillaJsonPath, versionJsonText);
+                    
+                    // 4. 顺便用你的服务把原版的 Libraries 和 Assets 补齐
+                    Status($"正在下载原版 {baseVersion} 的 Libraries...");
+                    await _download.DownloadMissingLibrariesAsync(vanillaJsonPath, MinecraftDir, new LaunchService(Log));
+                    
+                    Status($"正在下载原版 {baseVersion} 的 Assets...");
+                    await _download.DownloadAssetsAsync(vanillaJsonPath, MinecraftDir);
+                    
+                    Log($"[原版] {baseVersion} 下载完成！\r\n");
+                }
+
+                Progress(0);
+                Status($"正在获取 {loaderDisplay} 版本信息...");
+
                 string loaderJson = await _http.GetStringAsync($"{metaBase}/{baseVersion}");
                 var loaders = JsonSerializer.Deserialize<List<FabricLoaderEntry>>(loaderJson);
                 if (loaders == null || loaders.Count == 0)
@@ -112,13 +167,7 @@ namespace WpfJavaLauncher.Services
                 // 下载 profile JSON
                 string profileText = await _http.GetStringAsync(profileUrl(baseVersion, loaderVersion));
 
-                // 读取原版 JSON
-                string vanillaJsonPath = Path.Combine(minecraftDir, "versions", baseVersion, $"{baseVersion}.json");
-                if (!File.Exists(vanillaJsonPath))
-                {
-                    Status("找不到原版 JSON，请先下载原版游戏");
-                    return false;
-                }
+                // 读取刚才确保下载好的原版 JSON
                 string vanillaJsonText = await File.ReadAllTextAsync(vanillaJsonPath);
 
                 // 动态合并
@@ -224,7 +273,7 @@ namespace WpfJavaLauncher.Services
 
                 // 保存合并后的 JSON
                 string finalVersionName = $"{finalPrefix}{selectedVersion}";
-                string versionDir = Path.Combine(minecraftDir, "versions", finalVersionName);
+                string versionDir = Path.Combine(MinecraftDir, "versions", finalVersionName);
                 Directory.CreateDirectory(versionDir);
                 string newJsonPath = Path.Combine(versionDir, $"{finalVersionName}.json");
 
@@ -242,7 +291,6 @@ namespace WpfJavaLauncher.Services
                 return false;
             }
         }
-
         // ============================================================
         // NeoForge 静默安装
         // ============================================================
@@ -250,239 +298,44 @@ namespace WpfJavaLauncher.Services
         public async Task<bool> InstallNeoForgeAsync(string selectedVersion)
         {
             selectedVersion = selectedVersion.Trim();
-            string minecraftDir = MinecraftDir;
-
-            string? realVanillaVersion = GetRealVanillaVersion(selectedVersion, minecraftDir);
-            if (string.IsNullOrEmpty(realVanillaVersion))
-            {
-                Status($"无法解析版本 {selectedVersion} 的真实原版对应关系，请确保它是基于标准原版下载的。");
-                return false;
-            }
-
-            string baseVersion = realVanillaVersion;
-            string installerJar = "";
+            string? baseVersion = GetRealVanillaVersion(selectedVersion, MinecraftDir);
+            if (string.IsNullOrEmpty(baseVersion)) baseVersion = selectedVersion;
 
             try
             {
                 Progress(0);
-                Status($"检测到本地原版 {baseVersion}，正在获取 NeoForge 版本信息...");
+                Status($"正在准备安装 NeoForge (基于 {baseVersion})...");
 
-                string nfVersion = "";
-                string[] mirrorHosts = {
-                    "https://maven.neoforged.net",
-                    "https://maven.fastmirror.net",
-                    "https://neoforged.forgecdn.net"
+                // 直接使用 ForgeInstaller，CmlLib 内部会处理 neo 格式
+                var installer = new ForgeInstaller(_launcher);
+                
+                var options = new ForgeInstallOptions
+                {
+                    FileProgress = new Progress<InstallerProgressChangedEventArgs>(e =>
+                    {
+                        if (e.TotalTasks > 0)
+                            Progress((int)(e.ProgressedTasks * 100.0 / e.TotalTasks));
+                        Status($"正在处理: {e.Name}");
+                    })
                 };
 
-                string xml = "";
-                foreach (var host in mirrorHosts)
-                {
-                    try
-                    {
-                        string testUrl = $"{host}/releases/net/neoforged/neoforge/maven-metadata.xml";
-                        xml = await _http.GetStringAsync(testUrl);
-                        if (!string.IsNullOrEmpty(xml)) break;
-                    }
-                    catch { /* 当前镜像失败，尝试下一个 */ }
-                }
+                // Install 方法会自动下载对应版本的 Forge/NeoForge 安装器并执行
+                string installedVersionName = await installer.Install(baseVersion, options);
 
-                if (string.IsNullOrEmpty(xml))
-                {
-                    Status("连接 NeoForge 仓库失败，请检查网络或配置代理。");
-                    return false;
-                }
-
-                // 解析版本号（兼容 1.21.1 和 26.1）
-                string[] parts = baseVersion.Split('.');
-                string prefix = "";
-                if (parts.Length >= 3 && parts[0] == "1")
-                    prefix = $"{parts[1]}.{parts[2]}.";
-                else if (parts.Length >= 2 && parts[0] != "1")
-                    prefix = $"{parts[0]}.{parts[1]}.0.";
-
-                if (!string.IsNullOrEmpty(prefix))
-                {
-                    var matches = Regex.Matches(xml, $"<version>({prefix.Replace(".", "\\.")}\\d+[^<]*)</version>");
-                    if (matches.Count > 0)
-                        nfVersion = matches[^1].Groups[1].Value;
-                }
-
-                if (string.IsNullOrEmpty(nfVersion))
-                {
-                    Status($"未找到适配 {baseVersion} 的 NeoForge 版本");
-                    return false;
-                }
-
-                string nfVersionName = $"neoforge-{nfVersion}";
-                string nfDir = Path.Combine(minecraftDir, "versions", nfVersionName);
-                installerJar = Path.Combine(nfDir, "installer.jar");
-
-                // 检查原版 jar
-                string baseVersionJarPath = Path.Combine(minecraftDir, "versions", selectedVersion, $"{selectedVersion}.jar");
-                if (!File.Exists(baseVersionJarPath))
-                    baseVersionJarPath = Path.Combine(minecraftDir, "versions", baseVersion, $"{baseVersion}.jar");
-                if (!File.Exists(baseVersionJarPath))
-                {
-                    Status($"原版 {baseVersion}.jar 缺失，请先重新下载原版游戏。");
-                    return false;
-                }
-
-                Status("正在下载 NeoForge 官方安装器...");
-                Directory.CreateDirectory(nfDir);
-
-                bool downloadSuccess = File.Exists(installerJar) && new FileInfo(installerJar).Length > 1024;
-                if (downloadSuccess)
-                {
-                    Log("检测到本地已有 installer.jar，跳过下载，直接开始安装...\r\n");
-                }
-                else
-                {
-                    string[] downloadMirrors = {
-                        $"https://neoforged.forgecdn.net/releases/net/neoforged/neoforge/{nfVersion}/neoforge-{nfVersion}-installer.jar",
-                        $"https://maven.neoforged.net/releases/net/neoforged/neoforge/{nfVersion}/neoforge-{nfVersion}-installer.jar"
-                    };
-                    foreach (var url in downloadMirrors)
-                    {
-                        try
-                        {
-                            Status($"尝试从 {new Uri(url).Host} 下载...");
-                            await _download.DownloadFileWithRetryAsync(url, installerJar);
-                            downloadSuccess = true;
-                            break;
-                        }
-                        catch (Exception ex)
-                        {
-                            Log($"  [镜像失败] {new Uri(url).Host}: {ex.Message}\r\n");
-                        }
-                    }
-                }
-
-                if (!downloadSuccess)
-                {
-                    Status("下载安装器失败，请检查网络。");
-                    return false;
-                }
-
-                // 校验安装器大小
-                if (!File.Exists(installerJar) || new FileInfo(installerJar).Length < 1024 * 50)
-                {
-                    Log("[错误] 安装器文件损坏或下载不完整，请检查网络后重试。\r\n");
-                    Status("安装器无效，安装中止。");
-                    try { File.Delete(installerJar); } catch { }
-                    return false;
-                }
-
-                string javaExe = SelectedJavaProvider();
-                if (string.IsNullOrEmpty(javaExe) || !File.Exists(javaExe))
-                {
-                    Log("请先在 Java 设置里选择 Java！\r\n");
-                    Status("未选择有效 Java，安装中止。");
-                    return false;
-                }
-
-                Log("正在解析安装器并静默运行安装处理器...\r\n");
-                Status("正在解析安装器...");
-
-                string finalJsonPath = Path.Combine(nfDir, $"{nfVersionName}.json");
-
-                var (versionJsonPath, processors, processorLibs) = await ExtractAndPrepareInstaller(
-                    installerJar, minecraftDir, baseVersion, nfVersionName);
-
-                // 暴力补全缺失的 neoform 映射文件
-                string neoformVersion = "";
-                try
-                {
-                    var vJson = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(versionJsonPath));
-                    foreach (var lib in vJson?["libraries"]?.AsArray() ?? new System.Text.Json.Nodes.JsonArray())
-                    {
-                        string libName = lib?["name"]?.ToString() ?? "";
-                        if (libName.StartsWith("net.neoforged:neoform:"))
-                        {
-                            neoformVersion = libName.Split(':')[2];
-                            break;
-                        }
-                    }
-                }
-                catch { }
-
-                if (!string.IsNullOrEmpty(neoformVersion))
-                {
-                    string txtFileName = $"neoform-{neoformVersion}.txt";
-                    string targetDir = Path.Combine(minecraftDir, "libraries", "net", "neoforged", "neoform", neoformVersion);
-                    string targetFilePath = Path.Combine(targetDir, txtFileName);
-
-                    if (!File.Exists(targetFilePath) || new FileInfo(targetFilePath).Length == 0)
-                    {
-                        Log($"  [补全] 发现缺失映射文件 {txtFileName}，正在从官方源下载...\r\n");
-                        Directory.CreateDirectory(targetDir);
-
-                        string zipUrl = $"https://neoforged.forgecdn.net/releases/net/neoforged/neoform/{neoformVersion}/neoform-{neoformVersion}.zip";
-                        string tempZip = Path.Combine(Path.GetTempPath(), $"neoform_{Guid.NewGuid():N}.zip");
-                        try
-                        {
-                            await _download.DownloadFileWithRetryAsync(zipUrl, tempZip);
-                            using var zip = ZipFile.OpenRead(tempZip);
-                            var entry = zip.GetEntry(txtFileName);
-                            if (entry != null)
-                            {
-                                entry.ExtractToFile(targetFilePath, true);
-                                Log($"  [补全] 成功提取映射文件 {txtFileName}\r\n");
-                            }
-                            else
-                                Log($"  [补全失败] 在 zip 包中找不到 {txtFileName}\r\n");
-                            File.Delete(tempZip);
-                        }
-                        catch (Exception ex)
-                        {
-                            Log($"  [补全失败] 无法下载或解压 neoform 映射文件：{ex.Message}\r\n");
-                        }
-                    }
-                }
-
-                if (versionJsonPath != null && processors != null)
-                {
-                    await RunProcessors(processors, processorLibs, installerJar, minecraftDir, baseVersion, baseVersionJarPath);
-                    Log("[OK] 安装处理器运行完毕。\r\n");
-                }
-
-                if (File.Exists(versionJsonPath))
-                {
-                    File.Copy(versionJsonPath, finalJsonPath, true);
-                    Log("[OK] 已生成官方的 NeoForge JSON 配置文件。\r\n");
-                }
-                else
-                {
-                    throw new Exception("安装器未生成 version.json，安装失败。");
-                }
-
-                // 自定义原版则修正 inheritsFrom
-                if (selectedVersion != baseVersion && File.Exists(finalJsonPath))
-                {
-                    try
-                    {
-                        var nfNode = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(finalJsonPath));
-                        if (nfNode != null)
-                        {
-                            nfNode["inheritsFrom"] = selectedVersion;
-                            nfNode["id"] = $"neoforge-{selectedVersion}";
-                            await File.WriteAllTextAsync(finalJsonPath, nfNode.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-                        }
-                    }
-                    catch { }
-                }
-
-                Status($"NeoForge {nfVersion} 安装流程结束，请检查版本列表。");
+                Status($"NeoForge 安装成功！版本号：{installedVersionName}");
+                Log($"[NeoForge] 成功安装: {installedVersionName}\r\n");
                 Progress(100);
                 VersionsChanged?.Invoke();
                 return true;
             }
             catch (Exception ex)
             {
-                Status($"安装失败：{ex.Message}");
-                Log($"\r\n[致命错误] {ex.ToString()}\r\n");
+                Status($"安装 NeoForge 失败：{ex.Message}");
+                Log($"\r\n[NeoForge 致命错误] {ex}\r\n");
                 return false;
             }
         }
+
 
         // ============================================================
         // 辅助方法
@@ -507,7 +360,44 @@ namespace WpfJavaLauncher.Services
             // 否则认为选中的就是真实原版
             return selectedVersion;
         }
+        public async Task<bool> InstallForgeAsync(string selectedVersion)
+        {
+            selectedVersion = selectedVersion.Trim();
+            string? baseVersion = GetRealVanillaVersion(selectedVersion, MinecraftDir);
+            if (string.IsNullOrEmpty(baseVersion)) baseVersion = selectedVersion;
 
+            try
+            {
+                Progress(0);
+                Status($"正在准备安装 Forge (基于 {baseVersion})...");
+
+                var installer = new ForgeInstaller(_launcher);
+                
+                var options = new ForgeInstallOptions
+                {
+                    FileProgress = new Progress<InstallerProgressChangedEventArgs>(e =>
+                    {
+                        if (e.TotalTasks > 0)
+                            Progress((int)(e.ProgressedTasks * 100.0 / e.TotalTasks));
+                        Status($"正在处理: {e.Name}");
+                    })
+                };
+
+                string installedVersionName = await installer.Install(baseVersion, options);
+
+                Status($"Forge 安装成功！版本号：{installedVersionName}");
+                Log($"[Forge] 成功安装: {installedVersionName}\r\n");
+                Progress(100);
+                VersionsChanged?.Invoke();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Status($"安装 Forge 失败：{ex.Message}");
+                Log($"\r\n[Forge 致命错误] {ex}\r\n");
+                return false;
+            }
+        }
         /// <summary>解压安装器并准备 processors / 依赖下载任务。</summary>
         private async Task<(string versionJsonPath, List<JsonElement> processors, List<string> processorLibs)> ExtractAndPrepareInstaller(
             string installerJar, string minecraftDir, string baseVersion, string nfVersionName)

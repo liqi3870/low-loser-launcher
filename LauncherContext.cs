@@ -87,10 +87,11 @@ namespace WpfJavaLauncher
         {
             string minecraftDir = System.IO.Path.Combine(
                 System.IO.Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
+                
             if (!string.IsNullOrEmpty(CurrentVersion) && CurrentVersion != "暂无已下载版本")
             {
-                string gameDir = System.IO.Path.Combine(minecraftDir, "versions", CurrentVersion, "game");
-                if (System.IO.Directory.Exists(gameDir)) return gameDir;
+                // 【修改】直接返回版本目录本身，不往 game 里面套
+                return System.IO.Path.Combine(minecraftDir, "versions", CurrentVersion);
             }
             return minecraftDir;
         }
