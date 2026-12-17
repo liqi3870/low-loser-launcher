@@ -114,6 +114,7 @@ namespace WpfJavaLauncher.Views
 
             // ================== 工具设置：EasyTier 联机核心 ==================
             InstallEasyTierBtn.Click += InstallEasyTierBtn_Click;
+            CheckUpdateBtn.Click += CheckUpdateBtn_Click;
             RefreshEasyTierButtonState();
         }
 
@@ -387,6 +388,86 @@ namespace WpfJavaLauncher.Views
             catch (Exception ex)
             {
                 MacMessageBox.Show($"内存优化失败：{ex.Message}", "错误");
+            }
+        }
+        private async void CheckUpdateBtn_Click(object sender, RoutedEventArgs e)
+        {
+            CheckUpdateBtn.IsEnabled = false;
+            CheckUpdateBtn.Content = "正在检查...";
+            UpdateStatusText.Foreground = new SolidColorBrush(Color.FromRgb(100, 116, 139));
+            UpdateStatusText.Text = "正在连接 Gitee Release...";
+
+            try
+            {
+                var currentVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 0, 0);
+                var update = await _ctx.UpdateService.CheckForUpdateAsync(currentVersion);
+
+                if (update == null)
+                {
+                    UpdateStatusText.Foreground = new SolidColorBrush(Color.FromRgb(100, 116, 139));
+                    UpdateStatusText.Text = $"当前已是最新版本（v{currentVersion}）。";
+                    return;
+                }
+
+                string notes = string.IsNullOrWhiteSpace(update.ReleaseNotes)
+                    ? "（无更新说明）"
+                    : (update.ReleaseNotes.Length > 300 ? update.ReleaseNotes[..300] + "..." : update.ReleaseNotes);
+
+                bool confirm = MacMessageBox.Confirm(
+                    $"发现新版本 v{update.LatestVersion}\n\n{notes}\n\n是否立即下载并更新？更新完成后启动器会自动重启。",
+                    "检查到更新");
+
+                if (!confirm)
+                {
+                    UpdateStatusText.Text = "已跳过本次更新。";
+                    return;
+                }
+
+                UpdateStatusText.Text = "正在下载更新...";
+                string? tempExe = await _ctx.UpdateService.DownloadUpdateAsync(update.DownloadUrl, _ => { });
+
+                if (tempExe == null || !System.IO.File.Exists(tempExe))
+                {
+                    UpdateStatusText.Foreground = new SolidColorBrush(Color.FromRgb(239, 68, 68));
+                    UpdateStatusText.Text = "❌ 下载更新失败，请稍后重试。";
+                    MacMessageBox.Show("下载更新失败，请稍后重试或手动从 Gitee 下载。", "更新失败");
+                    return;
+                }
+
+                UpdateStatusText.Text = "下载完成，正在准备重启...";
+
+                string currentExe = Environment.ProcessPath!;
+                string batPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"lll_update_{Guid.NewGuid():N}.bat");
+                string batContent =
+                    "@echo off\r\n" +
+                    "timeout /t 2 /nobreak >nul\r\n" +
+                    $"taskkill /f /im \"{System.IO.Path.GetFileName(currentExe)}\" >nul 2>&1\r\n" +
+                    "timeout /t 1 /nobreak >nul\r\n" +
+                    $"copy /y \"{tempExe}\" \"{currentExe}\" >nul\r\n" +
+                    $"start \"\" \"{currentExe}\"\r\n" +
+                    "del \"%~f0\"\r\n";
+
+                System.IO.File.WriteAllText(batPath, batContent, System.Text.Encoding.Default);
+
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = $"/c \"{batPath}\"",
+                    WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+                    UseShellExecute = true
+                });
+
+                Application.Current.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                UpdateStatusText.Foreground = new SolidColorBrush(Color.FromRgb(239, 68, 68));
+                UpdateStatusText.Text = $"❌ 检查更新失败：{ex.Message}";
+            }
+            finally
+            {
+                CheckUpdateBtn.IsEnabled = true;
+                CheckUpdateBtn.Content = "🔄 检查更新";
             }
         }
     }

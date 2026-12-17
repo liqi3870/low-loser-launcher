@@ -22,6 +22,7 @@ namespace WpfJavaLauncher
         public Services.ModLoaderInstaller ModLoaderInstaller { get; }
         public Services.AuthService AuthService { get; }
         public Services.TunnelService TunnelService { get; private set; } = null!;
+        public Services.UpdateService UpdateService { get; }
         // 跨页共享状态
         public string SelectedJava { get; set; } = string.Empty;
         public bool IsLaunching { get; set; }
@@ -112,7 +113,11 @@ namespace WpfJavaLauncher
         public event Action? BackgroundChanged;
         public void ApplyBackground() => BackgroundChanged?.Invoke();
 
-        private string GetSettingsPath() => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Environment.ProcessPath)!, "settings.json");
+        /// <summary>统一配置目录：启动器工作目录/setting/</summary>
+
+
+        private string GetSettingsPath() => System.IO.Path.Combine(SettingDir, "settings.json");
+
 
         public void LoadSettings()
         {
@@ -145,8 +150,36 @@ namespace WpfJavaLauncher
             catch { }
         }
 
-        private string GetStatsPath() => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Environment.ProcessPath)!, "stats.json");
+        /// <summary>统一配置目录：启动器工作目录/setting/</summary>
+        public string SettingDir
+        {
+            get
+            {
+                string dir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Environment.ProcessPath)!, "setting");
+                System.IO.Directory.CreateDirectory(dir);
+                return dir;
+            }
+        }
 
+
+        private string GetStatsPath() => System.IO.Path.Combine(SettingDir, "stats.json");
+        /// <summary>把旧版根目录下的配置迁移到 setting/，只迁一次</summary>
+        private void MigrateLegacyConfig()
+        {
+            try
+            {
+                string root = System.IO.Path.GetDirectoryName(Environment.ProcessPath)!;
+                string oldSettings = System.IO.Path.Combine(root, "settings.json");
+                string oldStats = System.IO.Path.Combine(root, "stats.json");
+
+                if (System.IO.File.Exists(oldSettings) && !System.IO.File.Exists(GetSettingsPath()))
+                    System.IO.File.Move(oldSettings, GetSettingsPath());
+
+                if (System.IO.File.Exists(oldStats) && !System.IO.File.Exists(GetStatsPath()))
+                    System.IO.File.Move(oldStats, GetStatsPath());
+            }
+            catch { /* 迁移失败不阻断启动 */ }
+        }
         public void LoadStats()
         {
             try
@@ -211,12 +244,13 @@ namespace WpfJavaLauncher
             ModLoaderInstaller = new Services.ModLoaderInstaller(HttpClient, Paths, DownloadService);
             AuthService = new Services.AuthService();
             TunnelService = new Services.TunnelService(msg => LogCallback(msg));
+            UpdateService = new Services.UpdateService(msg => LogCallback(msg), "LLL__111111", "low-loser-launcher");
             ModLoaderInstaller.Log = msg => LogCallback(msg);
             ModLoaderInstaller.Progress = value => ProgressCallback(value);
             ModLoaderInstaller.Status = status => StatusCallback(status);
             ModLoaderInstaller.SelectedJavaProvider = () => SelectedJava;
             ModLoaderInstaller.VersionsChanged += () => NotifyVersionsChanged();
-
+            MigrateLegacyConfig();
             LoadSettings();
             LoadStats();
             // 监听进程退出，强行清理所有 EasyTier 残留进程

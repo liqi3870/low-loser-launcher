@@ -22,6 +22,36 @@ namespace WpfJavaLauncher.Views
     /// <summary>
     /// 资源中心：在 Modrinth 上搜索模组 / 光影 / 资源包，一键下载到本地。
     /// </summary>
+    /// <summary>CurseForge 搜索返回的 Mod 条目（MCIM 镜像返回结构同官方）</summary>
+    public class CurseForgeMod
+    {
+        public int id { get; set; }
+        public string name { get; set; } = "";
+        public string summary { get; set; } = "";
+        public long downloadCount { get; set; }
+        public string? websiteUrl { get; set; }
+        // CurseForge 官方结构：logo 是一个对象，里面有 thumbnailUrl 和 url
+        public CurseForgeLogo? logo { get; set; }
+    }
+
+    public class CurseForgeLogo
+    {
+        public string? thumbnailUrl { get; set; }
+        public string? url { get; set; }
+    }
+    public class CurseForgeSearchResponse
+    {
+        public List<CurseForgeMod> data { get; set; } = new();
+        public CurseForgePagination? pagination { get; set; }
+    }
+
+    public class CurseForgePagination
+    {
+        public int index { get; set; }
+        public int pageSize { get; set; }
+        public int resultCount { get; set; }
+        public int totalCount { get; set; }
+    }
     public partial class ResourceCenterView : UserControl
     {
         private readonly LauncherContext _ctx;
@@ -32,13 +62,14 @@ namespace WpfJavaLauncher.Views
         private const int PAGE_SIZE = 21;
         private string _lastQuery = "";
         private bool _hasNextPage = false;
+        private string _currentSource = "modrinth"; // "modrinth" 或 "curseforge"
 
         // 记录每个 Mod 的取消令牌（并发安全）
         private System.Collections.Concurrent.ConcurrentDictionary<string, CancellationTokenSource> _activeDownloads = new();
 
         // 【核心新增】图片内存缓存池，Key 是图片 URL，Value 是加载好的位图
         private readonly Dictionary<string, BitmapImage> _imageCache = new();
-
+        
         public ResourceCenterView(LauncherContext ctx)
         {
             _ctx = ctx;
@@ -58,6 +89,10 @@ namespace WpfJavaLauncher.Views
             // 绑定过滤栏事件
             TypeCombo.SelectionChanged += TypeCombo_SelectionChanged;
             LoaderCombo.SelectionChanged += LoaderCombo_SelectionChanged;
+            SourceCombo.SelectionChanged += (s, e) =>
+            {
+                _currentSource = (SourceCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "modrinth";
+            };
             VersionCombo.SelectionChanged += (s, e) => UpdateCurrentVersion();
             SearchBtn.Click += SearchBtn_Click;
             PrevPageBtn.Click += PrevPageBtn_Click;
@@ -261,7 +296,16 @@ namespace WpfJavaLauncher.Views
 
                 int offset = _currentPage * PAGE_SIZE;
 
+
+                // ============ CurseForge（MCIM 无 Key 镜像）分支 ============
+                if (_currentSource == "curseforge")
+                {
+                    await LoadCurseForgeAsync(offset);
+                    return;
+                }
+
                 var facetsList = new List<string>();
+
                 facetsList.Add($"[\"project_type:{_currentType}\"]");
 
                 // 【修复】清洗本地版本名，避免 fabric-1.21.11 这种带前缀的版本导致 Modrinth 搜不到
@@ -413,7 +457,139 @@ if (_currentType == "mod") facetsList.Add($"[\"categories:{_currentLoader}\"]");
         }
 
         #endregion
+        private async Task LoadCurseForgeAsync(int offset)
+        {
+            int classId = _currentType switch
+            {
+                "mod" => 6,
+                "resourcepack" => 12,
+                "shader" => 6552,
+                _ => 6
+            };
 
+            int? loaderType = _currentType == "mod" ? _currentLoader switch
+            {
+                "forge" => 1,
+                "fabric" => 4,
+                "quilt" => 5,
+                "neoforge" => 6,
+                _ => null
+            } : null;
+
+            var query = new List<string>
+            {
+                "gameId=432",
+                $"classId={classId}",
+                $"index={offset}",
+                $"pageSize={PAGE_SIZE}",
+                $"searchFilter={Uri.EscapeDataString(_lastQuery)}"
+            };
+            if (loaderType.HasValue) query.Add($"modLoaderType={loaderType.Value}");
+
+            string apiVersion = _currentVersion;
+            if (!string.IsNullOrEmpty(apiVersion))
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(apiVersion, @"\d+\.\d+(?:\.\d+)?");
+                if (m.Success) apiVersion = m.Value;
+                else if (apiVersion.Contains('-')) apiVersion = apiVersion.Split('-').Last();
+                query.Add($"gameVersion={Uri.EscapeDataString(apiVersion)}");
+            }
+                        string keyword = _lastQuery;
+            if (string.IsNullOrWhiteSpace(keyword))
+            {
+                // 空关键词时给一个默认排序热门结果，或者直接提示
+                keyword = "";
+            }
+            string sort = (SortCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "relevance";
+            string? sortField = sort switch
+            {
+                "downloads" => "6",
+                "newest" => "3",
+                _ => null
+            };
+            if (sortField != null) query.Add($"sortField={sortField}&sortOrder=desc");
+
+            string url = $"https://mod.mcimirror.top/curseforge/v1/mods/search?{string.Join("&", query)}";
+
+            var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Add("User-Agent", "LLL_Launcher/1.0");
+            request.Headers.Add("Accept", "application/json");
+
+            var response = await _ctx.HttpClient.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                SetStatus($"CurseForge 镜像返回 {(int)response.StatusCode}，请稍后重试或改用 Modrinth 源。");
+                ResultListBox.ItemsSource = null;
+                return;
+            }
+
+            string json = await response.Content.ReadAsStringAsync();
+            var cf = JsonSerializer.Deserialize<CurseForgeSearchResponse>(json,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            if (cf?.data == null || cf.data.Count == 0)
+            {
+                ResultListBox.ItemsSource = null;
+                SetStatus("CurseForge 镜像没有找到匹配结果（可能是缓存未同步，或该类型未缓存）。");
+                return;
+            }
+
+            var hits = cf.data.Select(m => new ModrinthProject
+            {
+                project_id = m.id.ToString(),
+                title = m.name,
+                description = m.summary,
+                downloads = m.downloadCount,
+                icon_url = m.logo?.thumbnailUrl ?? m.logo?.url ?? ""
+            }).ToList();
+
+            ResultListBox.ItemsSource = hits;
+
+            _ = Task.Run(async () =>
+            {
+                var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = 10 };
+                await Parallel.ForEachAsync(hits, parallelOptions, async (mod, token) =>
+                {
+                    if (string.IsNullOrEmpty(mod.icon_url)) return;
+                    if (_imageCache.TryGetValue(mod.icon_url, out var cached))
+                    {
+                        Dispatcher.Invoke(() => mod.CachedIcon = cached);
+                        return;
+                    }
+                    try
+                    {
+                        using var req = new HttpRequestMessage(HttpMethod.Get, mod.icon_url);
+                        req.Headers.Add("User-Agent", "LLL_Launcher/1.0");
+                        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                        using var res = await _ctx.HttpClient.SendAsync(req, cts.Token);
+                        res.EnsureSuccessStatusCode();
+                        var bytes = await res.Content.ReadAsByteArrayAsync(cts.Token);
+
+                        var bmp = new BitmapImage();
+                        bmp.BeginInit();
+                        bmp.CacheOption = BitmapCacheOption.OnLoad;
+                        bmp.DecodePixelWidth = 96;
+                        bmp.StreamSource = new MemoryStream(bytes);
+                        bmp.EndInit();
+                        bmp.Freeze();
+
+                        _imageCache[mod.icon_url] = bmp;
+                        Dispatcher.Invoke(() => mod.CachedIcon = bmp);
+                    }
+                    catch { }
+                });
+            });
+
+            if (ResultListBox.Items.Count > 0)
+                ResultListBox.ScrollIntoView(ResultListBox.Items[0]);
+
+            PageInfoText.Text = $"第 {_currentPage + 1} 页";
+            PrevPageBtn.IsEnabled = _currentPage > 0;
+            int total = cf.pagination?.totalCount ?? hits.Count;
+            _hasNextPage = offset + hits.Count < total;
+            NextPageBtn.IsEnabled = _hasNextPage;
+            SetStatus($"CurseForge 镜像搜索完成，共 {total} 个结果，当前第 {_currentPage + 1} 页。");
+        }
         #region 下载
 
         private async void DownloadModBtn_Click(object sender, RoutedEventArgs e)

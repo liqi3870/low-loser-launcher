@@ -61,7 +61,8 @@ namespace WpfJavaLauncher.ViewModels
         public LaunchViewModel(LauncherContext ctx)
         {
             _ctx = ctx;
-            _settingsPath = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, "settings.json");
+            _settingsPath = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, "setting", "settings.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
             _minecraftDir = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
 
             JavaList = new ObservableCollection<string>();
@@ -1151,7 +1152,11 @@ namespace WpfJavaLauncher.ViewModels
         // ============ 实例配置 ============
 
         private string GetInstanceConfigPath(string version)
-            => Path.Combine(_minecraftDir, "versions", version, "instance.json");
+        {
+            string dir = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, "setting", "instances");
+            Directory.CreateDirectory(dir);
+            return Path.Combine(dir, $"{version}.json");
+        }
 
         private InstanceConfig LoadInstanceConfig(string version)
         {

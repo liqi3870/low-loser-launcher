@@ -141,6 +141,8 @@ namespace WpfJavaLauncher
                 // 用户选了 0 秒，直接显示主界面
                 this.Visibility = Visibility.Visible;
             }
+                        // 启动后异步检查更新
+            _ = CheckUpdateAsync();
         }
 
         // ==========================================
@@ -551,7 +553,63 @@ namespace WpfJavaLauncher
         {
             if (BgVideo.Visibility == Visibility.Visible) BgVideo.Play();
         }
+        /// <summary>启动后检查 Gitee Release 是否有新版本，有则全自动下载替换并重启</summary>
+        private async Task CheckUpdateAsync()
+        {
+            try
+            {
+                await Task.Delay(3000); // 等 Splash 和主界面稳定
 
+                var currentVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 0, 0);
+                var update = await _ctx.UpdateService.CheckForUpdateAsync(currentVersion);
+                if (update == null) return;
+
+                string notes = string.IsNullOrWhiteSpace(update.ReleaseNotes)
+                    ? "（无更新说明）"
+                    : (update.ReleaseNotes.Length > 300 ? update.ReleaseNotes[..300] + "..." : update.ReleaseNotes);
+
+                bool confirm = MacMessageBox.Confirm(
+                    $"发现新版本 v{update.LatestVersion}\n\n{notes}\n\n是否立即下载并更新？更新完成后启动器会自动重启。",
+                    "检查到更新");
+                if (!confirm) return;
+
+                // 下载新 exe 到临时目录
+                string? tempExe = await _ctx.UpdateService.DownloadUpdateAsync(update.DownloadUrl, _ => { });
+                if (tempExe == null || !System.IO.File.Exists(tempExe))
+                {
+                    MacMessageBox.Show("下载更新失败，请稍后重试或手动从 Gitee 下载。", "更新失败");
+                    return;
+                }
+
+                // 写替换批处理（等当前进程退出后覆盖 exe 并重启）
+                string currentExe = Environment.ProcessPath!;
+                string batPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"lll_update_{Guid.NewGuid():N}.bat");
+                string batContent =
+                    "@echo off\r\n" +
+                    "timeout /t 2 /nobreak >nul\r\n" +
+                    $"taskkill /f /im \"{System.IO.Path.GetFileName(currentExe)}\" >nul 2>&1\r\n" +
+                    "timeout /t 1 /nobreak >nul\r\n" +
+                    $"copy /y \"{tempExe}\" \"{currentExe}\" >nul\r\n" +
+                    $"start \"\" \"{currentExe}\"\r\n" +
+                    "del \"%~f0\"\r\n";
+
+                System.IO.File.WriteAllText(batPath, batContent, System.Text.Encoding.Default);
+
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = $"/c \"{batPath}\"",
+                    WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+                    UseShellExecute = true
+                });
+
+                Application.Current.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[更新] 检查/更新异常：{ex.Message}");
+            }
+        }
         #endregion
     }
 }

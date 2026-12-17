@@ -14,7 +14,7 @@ public partial class App : Application
         // 读取主题颜色（直接读 settings.json，避免创建完整 LauncherContext）
         try
         {
-            string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Environment.ProcessPath)!, "settings.json");
+            string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Environment.ProcessPath)!, "setting", "settings.json");
             if (System.IO.File.Exists(path))
             {
                 var settings = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(System.IO.File.ReadAllText(path));

@@ -34,11 +34,19 @@ namespace WpfJavaLauncher.Services
             return Path.Combine(GetMinecraftDir(), "logs", $"{safeVersion}-latest.log");
         }
 
+        /// <summary>统一配置目录：启动器工作目录/setting/</summary>
+        public string GetSettingDir()
+        {
+            string dir = Path.Combine(AppRootDir, "setting");
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+
         /// <summary>全局设置文件路径。</summary>
-        public string GetSettingsPath() => Path.Combine(AppRootDir, "settings.json");
+        public string GetSettingsPath() => Path.Combine(GetSettingDir(), "settings.json");
 
         /// <summary>战绩数据文件路径。</summary>
-        public string GetStatsPath() => Path.Combine(AppRootDir, "stats.json");
+        public string GetStatsPath() => Path.Combine(GetSettingDir(), "stats.json");
 
         /// <summary>指定版本的实例配置文件路径：.minecraft/instances/{version}/instance.json</summary>
         public string GetInstanceConfigPath(string version)

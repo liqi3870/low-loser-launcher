@@ -24,7 +24,7 @@
             <TextBlock Text="资源中心" Style="{StaticResource PageTitle}"/>
 
             <!-- 说明 -->
-            <TextBlock Text="在 Modrinth 上搜索模组、光影和资源包，一键下载到本地。"
+            <TextBlock Text="在 Modrinth / CurseForge 镜像上搜索模组、光影和资源包，一键下载到本地。"
                        Foreground="#64748B" Margin="0,0,0,20" TextWrapping="Wrap"/>
 
             <!-- 搜索栏 -->
@@ -56,10 +56,8 @@
                 <Button x:Name="SearchBtn" Grid.Column="1" Content="搜索"
                         Background="#2563EB" Foreground="White"
                         Padding="20,0" Height="38" Cursor="Hand" BorderThickness="0">
-
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
-                            <!-- 这个 Border 里没有任何 RenderTransform，绝对不会转 -->
                             <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
@@ -73,13 +71,14 @@
                 </Button>
             </Grid>
 
-            <!-- 过滤栏 -->
+            <!-- 过滤栏（5列，避免重叠） -->
             <Grid Margin="0,0,0,15">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="1.1*"/>
+                    <ColumnDefinition Width="1*"/>
+                    <ColumnDefinition Width="1*"/>
+                    <ColumnDefinition Width="1*"/>
+                    <ColumnDefinition Width="1.2*"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- 类型 -->
@@ -104,19 +103,28 @@
                     </ComboBox>
                 </StackPanel>
 
-                <!-- 游戏版本（下拉框，自动读取本地版本） -->
+                <!-- 游戏版本 -->
                 <StackPanel Grid.Column="2" Margin="0,0,10,0">
                     <TextBlock Text="游戏版本" Style="{StaticResource FieldLabel}"/>
                     <ComboBox x:Name="VersionCombo" Height="38" IsEditable="True"/>
                 </StackPanel>
 
                 <!-- 排序 -->
-                <StackPanel Grid.Column="3">
+                <StackPanel Grid.Column="3" Margin="0,0,10,0">
                     <TextBlock Text="排序" Style="{StaticResource FieldLabel}"/>
                     <ComboBox x:Name="SortCombo" Height="38">
                         <ComboBoxItem Content="相关度" Tag="relevance" IsSelected="True"/>
                         <ComboBoxItem Content="下载量" Tag="downloads"/>
                         <ComboBoxItem Content="最新发布" Tag="newest"/>
+                    </ComboBox>
+                </StackPanel>
+
+                <!-- 数据源 -->
+                <StackPanel Grid.Column="4" Margin="0">
+                    <TextBlock Text="数据源" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="SourceCombo" Height="38">
+                        <ComboBoxItem Content="Modrinth" Tag="modrinth" IsSelected="True"/>
+                        <ComboBoxItem Content="CurseForge 镜像" Tag="curseforge"/>
                     </ComboBox>
                 </StackPanel>
             </Grid>
@@ -133,7 +141,6 @@
             <!-- 结果列表 -->
             <ListBox x:Name="ResultListBox" BorderThickness="0" Background="Transparent"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                <!-- 核心：把默认的垂直堆叠改成自动换行 -->
                 <ListBox.ItemsPanel>
                     <ItemsPanelTemplate>
                         <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center"/>
@@ -142,30 +149,24 @@
 
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <!-- 限制卡片宽度 400，大屏幕上两三个并排 -->
                         <Border Width="400" Background="#E6FFFFFF" CornerRadius="8" Padding="15" Margin="10"
                                 BorderBrush="#E2E8F0" BorderThickness="1"
                                 MouseMove="ModCard_MouseMove" MouseLeave="ModCard_MouseLeave">
-                            <!-- 1. 动画引擎：控制上下浮动 -->
                             <Border.RenderTransform>
                                 <TranslateTransform Y="0"/>
                             </Border.RenderTransform>
-                            <!-- 2. 默认阴影 -->
                             <Border.Effect>
                                 <DropShadowEffect Color="#0F172A" BlurRadius="15" ShadowDepth="2" Opacity="0.05"/>
                             </Border.Effect>
-                            <!-- 3. 悬停触发器：纯上浮 + 阴影，无边框发光 -->
                             <Border.Triggers>
                                 <EventTrigger RoutedEvent="MouseEnter">
                                     <BeginStoryboard>
                                         <Storyboard>
-                                            <!-- 往上飘 3 像素，极其克制 -->
                                             <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="-3" Duration="0:0:0.2">
                                                 <DoubleAnimation.EasingFunction>
                                                     <CubicEase EasingMode="EaseOut"/>
                                                 </DoubleAnimation.EasingFunction>
                                             </DoubleAnimation>
-                                            <!-- 阴影稍微变大 -->
                                             <DoubleAnimation Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.Opacity)" To="0.15" Duration="0:0:0.2"/>
                                             <DoubleAnimation Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.BlurRadius)" To="20" Duration="0:0:0.2"/>
                                         </Storyboard>
@@ -174,7 +175,6 @@
                                 <EventTrigger RoutedEvent="MouseLeave">
                                     <BeginStoryboard>
                                         <Storyboard>
-                                            <!-- 恢复原位 -->
                                             <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="0" Duration="0:0:0.2">
                                                 <DoubleAnimation.EasingFunction>
                                                     <CubicEase EasingMode="EaseOut"/>
@@ -187,81 +187,79 @@
                                 </EventTrigger>
                             </Border.Triggers>
                             <Grid>
-                                <!-- 【新增】跟随鼠标的径向光晕（刷子由后台动态创建） -->
+                                <!-- 跟随鼠标的径向光晕 -->
                                 <Border x:Name="HoverGlow" CornerRadius="8" IsHitTestVisible="False" Opacity="0">
                                     <Border.RenderTransform>
                                         <TranslateTransform x:Name="HoverGlowTransform"/>
                                     </Border.RenderTransform>
                                 </Border>
 
-                                <!-- 原来的卡片内容全塞在这个 Grid 里面 -->
+                                <!-- 卡片内容 -->
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
 
-                                  <!-- 图标 -->
-                                  <Image Source="{Binding CachedIcon}"
-                                         Width="48" Height="48" Grid.Column="0" Margin="0,0,15,0"
-                                         Stretch="UniformToFill" RenderTransformOrigin="0.5,0.5">
-                                     <Image.RenderTransform>
-                                         <ScaleTransform ScaleX="1" ScaleY="1"/>
-                                     </Image.RenderTransform>
-                                     <Image.Triggers>
-                                         <EventTrigger RoutedEvent="MouseEnter">
-                                             <BeginStoryboard>
-                                                 <Storyboard>
-                                                     <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.08" Duration="0:0:0.15"/>
-                                                     <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.08" Duration="0:0:0.15"/>
-                                                 </Storyboard>
-                                             </BeginStoryboard>
-                                         </EventTrigger>
-                                         <EventTrigger RoutedEvent="MouseLeave">
-                                             <BeginStoryboard>
-                                                 <Storyboard>
-                                                     <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.15"/>
-                                                     <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.15"/>
-                                                 </Storyboard>
-                                             </BeginStoryboard>
-                                         </EventTrigger>
-                                     </Image.Triggers>
-                                 </Image>
+                                    <!-- 图标 -->
+                                    <Image Source="{Binding CachedIcon}"
+                                           Width="48" Height="48" Grid.Column="0" Margin="0,0,15,0"
+                                           Stretch="UniformToFill" RenderTransformOrigin="0.5,0.5">
+                                        <Image.RenderTransform>
+                                            <ScaleTransform ScaleX="1" ScaleY="1"/>
+                                        </Image.RenderTransform>
+                                        <Image.Triggers>
+                                            <EventTrigger RoutedEvent="MouseEnter">
+                                                <BeginStoryboard>
+                                                    <Storyboard>
+                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.08" Duration="0:0:0.15"/>
+                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.08" Duration="0:0:0.15"/>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </EventTrigger>
+                                            <EventTrigger RoutedEvent="MouseLeave">
+                                                <BeginStoryboard>
+                                                    <Storyboard>
+                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.15"/>
+                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.15"/>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </EventTrigger>
+                                        </Image.Triggers>
+                                    </Image>
 
-                                <!-- 文字信息（保持不变） -->
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding title}" FontWeight="Bold" FontSize="16" Foreground="#1E293B"/>
-                                    <TextBlock Text="{Binding description}" Foreground="#64748B" FontSize="12" TextTrimming="CharacterEllipsis" MaxHeight="35" TextWrapping="Wrap"/>
-                                    <TextBlock Margin="0,5,0,0" FontSize="12" Foreground="#64748B">
-                                        <Run Text="⬇ "/>
-                                        <Run Text="{Binding downloads, StringFormat={}{0:N0}}"/>
-                                    </TextBlock>
-                                </StackPanel>
+                                    <!-- 文字信息 -->
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding title}" FontWeight="Bold" FontSize="16" Foreground="#1E293B"/>
+                                        <TextBlock Text="{Binding description}" Foreground="#64748B" FontSize="12" TextTrimming="CharacterEllipsis" MaxHeight="35" TextWrapping="Wrap"/>
+                                        <TextBlock Margin="0,5,0,0" FontSize="12" Foreground="#64748B">
+                                            <Run Text="⬇ "/>
+                                            <Run Text="{Binding downloads, StringFormat={}{0:N0}}"/>
+                                        </TextBlock>
+                                    </StackPanel>
 
-                                <!-- 下载按钮（保持不变） -->
-                                <Button Content="下载" Grid.Column="2" VerticalAlignment="Center"
-                                        Style="{StaticResource PrimaryButton}"
-                                        Background="{DynamicResource ThemePrimary}" Padding="15,8" Cursor="Hand"
-                                        Click="DownloadModBtn_Click" Tag="{Binding}"/>
-                                    </Grid>
+                                    <!-- 下载按钮 -->
+                                    <Button Content="下载" Grid.Column="2" VerticalAlignment="Center"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Background="{DynamicResource ThemePrimary}" Padding="15,8" Cursor="Hand"
+                                            Click="DownloadModBtn_Click" Tag="{Binding}"/>
                                 </Grid>
+                            </Grid>
                         </Border>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
 
-            <!-- 【新增】骨架屏/加载遮罩层 -->
+            <!-- 骨架屏 -->
             <Grid x:Name="LoadingOverlay" Background="#00FFFFFF" Visibility="Collapsed" Margin="0,80,0,0">
                 <StackPanel>
-                    <!-- 呼吸动画资源 -->
                     <StackPanel.Resources>
                         <Storyboard x:Key="Breathing" RepeatBehavior="Forever" AutoReverse="True">
                             <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0.3" To="0.8" Duration="0:0:1"/>
                         </Storyboard>
                     </StackPanel.Resources>
 
-                    <!-- 模拟 3 个骨架卡片 -->
                     <Border Background="#E6FFFFFF" CornerRadius="8" Padding="15" Margin="10" Height="80" Width="400" HorizontalAlignment="Left">
                         <Border.Triggers>
                             <EventTrigger RoutedEvent="Loaded">
@@ -299,7 +297,6 @@
                             </StackPanel>
                         </Grid>
                     </Border>
-
                 </StackPanel>
 
                 <TextBlock Text="正在全速获取资源..." FontSize="14" FontWeight="Bold" Foreground="#3B82F6" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,150,0,0"/>

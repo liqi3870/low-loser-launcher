@@ -201,10 +201,10 @@
                 </StackPanel>
             </Border>
 
-            <!-- ================= 分组 4：工具设置 ================= -->
+            <!-- ================= 分组 4：启动器设置 ================= -->
             <Border Background="#F8FAFC" CornerRadius="12" Padding="25" Margin="0,0,0,20" BorderBrush="#E2E8F0" BorderThickness="1">
                 <StackPanel>
-                    <TextBlock Text="🛠️ 工具设置" FontSize="18" FontWeight="Bold" Foreground="#1E293B" Margin="0,0,0,20"/>
+                    <TextBlock Text="🛠️ 启动器设置" FontSize="18" FontWeight="Bold" Foreground="#1E293B" Margin="0,0,0,20"/>
 
                     <TextBlock Text="EasyTier 联机核心" Style="{StaticResource FieldLabel}"/>
                     <TextBlock Text="用于 P2P 虚拟局域网联机，无需公网 IP。下载后自动解压到程序目录的 EasyTier 文件夹。"
@@ -219,6 +219,19 @@
                                      Visibility="Collapsed"/>
                         <TextBlock x:Name="InstallStatusText" Foreground="#3B82F6" FontSize="13"
                                    VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="380"/>
+                    </StackPanel>
+
+                    <!-- 检查更新 -->
+                    <TextBlock Text="启动器更新" Style="{StaticResource FieldLabel}" Margin="0,15,0,5"/>
+                    <TextBlock Text="从 Gitee Release 检查新版本，确认后自动下载替换并重启。"
+                               Foreground="#94A3B8" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="CheckUpdateBtn" Content="🔄 检查更新"
+                                Style="{StaticResource SecondaryButton}"
+                                Padding="15,8" Background="#F2F2F7" Foreground="#475569"
+                                BorderBrush="#E2E8F0" BorderThickness="1"/>
+                        <TextBlock x:Name="UpdateStatusText" Foreground="#64748B" FontSize="13"
+                                   VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" MaxWidth="380"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
