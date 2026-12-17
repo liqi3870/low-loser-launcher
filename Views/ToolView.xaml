@@ -86,7 +86,7 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBox x:Name="InviteCodeBox" Grid.Column="0" FontSize="14" FontFamily="Consolas" 
-                                 Text="XXXX-XXXX" IsEnabled="False"
+                                 Text="XXXX-XXXX"
                                  VerticalContentAlignment="Center" Background="#F8FAFC"/>
                         <Button x:Name="CopyCodeBtn" Grid.Column="1" Content="📋 复制" 
                                 Style="{StaticResource LinkButton}" Margin="10,0,0,0" 

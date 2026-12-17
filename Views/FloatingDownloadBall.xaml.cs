@@ -22,27 +22,24 @@ namespace WpfJavaLauncher.Views
 
         // ========== 拖动状态 ==========
         private bool _isDragging;
-        private bool _dragModeActivated;
-        private Point _dragStartMouse;
-        private double _dragStartLeft;
-        private double _dragStartTop;
+        private Point _dragStartMouse;      // 按下时鼠标相对 LayoutCanvas 的坐标
+        private double _dragStartBallLeft;
+        private double _dragStartBallTop;
         private const double DragThreshold = 3;
 
         // ========== 常量 ==========
-        private const double BallSize = 50;      // 球直径
-        private const double BallX = 290;        // 球在控件内的 X 坐标
-        private const double BallY = 130;        // 球在控件内的 Y 坐标
-        private const double PanelW = 280;       // 面板宽
-        private const double PanelH = 120;       // 面板高
-        private const double Spacing = 10;       // 球与面板间距
-        private const double EdgeMargin = 45;    // 球距离窗口边缘的最小边距：45px
+        private const double BallSize = 50;
+        private const double PanelW = 280;
+        private const double PanelH = 120;
+        private const double Spacing = 10;
+        private const double EdgeMargin = 15;   // 球离窗口边缘的最小距离
 
         private BallDockSide _currentDockSide = BallDockSide.Bottom;
+        private bool _positionInitialized;
 
         public FloatingDownloadBall()
         {
             InitializeComponent();
-            UpdatePanelPosition();
         }
 
         public void Initialize(LauncherContext ctx)
@@ -51,6 +48,55 @@ namespace WpfJavaLauncher.Views
             _ctx.DownloadStateChanged += UpdateFloatingBall;
             UpdateFloatingBall();
         }
+
+        // ========== 初始定位 / 尺寸变化 ==========
+
+        private void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            if (!_positionInitialized
+                && LayoutCanvas.ActualWidth > 0
+                && LayoutCanvas.ActualHeight > 0)
+            {
+                double left = LayoutCanvas.ActualWidth - BallSize - EdgeMargin;
+                double top = LayoutCanvas.ActualHeight - BallSize - EdgeMargin;
+                Canvas.SetLeft(DownloadFloatingBall, left);
+                Canvas.SetTop(DownloadFloatingBall, top);
+                _positionInitialized = true;
+                UpdateDockSide(left, top);
+                UpdatePanelPosition();
+            }
+        }
+
+        private void OnSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (LayoutCanvas.ActualWidth <= 0 || LayoutCanvas.ActualHeight <= 0) return;
+
+            if (!_positionInitialized)
+            {
+                double left = LayoutCanvas.ActualWidth - BallSize - EdgeMargin;
+                double top = LayoutCanvas.ActualHeight - BallSize - EdgeMargin;
+                Canvas.SetLeft(DownloadFloatingBall, left);
+                Canvas.SetTop(DownloadFloatingBall, top);
+                _positionInitialized = true;
+            }
+            else
+            {
+                double left = Canvas.GetLeft(DownloadFloatingBall);
+                double top = Canvas.GetTop(DownloadFloatingBall);
+                if (double.IsNaN(left)) left = 0;
+                if (double.IsNaN(top)) top = 0;
+
+                left = Math.Max(EdgeMargin, Math.Min(left, LayoutCanvas.ActualWidth - BallSize - EdgeMargin));
+                top = Math.Max(EdgeMargin, Math.Min(top, LayoutCanvas.ActualHeight - BallSize - EdgeMargin));
+                Canvas.SetLeft(DownloadFloatingBall, left);
+                Canvas.SetTop(DownloadFloatingBall, top);
+            }
+
+            UpdateDockSide(Canvas.GetLeft(DownloadFloatingBall), Canvas.GetTop(DownloadFloatingBall));
+            if (DownloadPanel.Visibility == Visibility.Visible) UpdatePanelPosition();
+        }
+
+        // ========== 下载状态刷新 ==========
 
         private async void UpdateFloatingBall()
         {
@@ -71,12 +117,19 @@ namespace WpfJavaLauncher.Views
                     };
                     BallRotateTransform.BeginAnimation(RotateTransform.AngleProperty, rotateAnim);
 
+                    if (!_positionInitialized && LayoutCanvas.ActualWidth > 0)
+                        OnLoaded(this, new RoutedEventArgs());
+
                     UpdatePanelPosition();
                 }
                 else
                 {
                     await Task.Delay(800);
-                    if (_ctx != null && !_ctx.HasActiveDownload)
+
+                    // 延迟期间可能又开始下载，重新检查
+                    if (_ctx != null
+                        && !_ctx.HasActiveDownload
+                        && DownloadPanel.Visibility != Visibility.Visible)
                     {
                         Visibility = Visibility.Collapsed;
                         DownloadPanel.Visibility = Visibility.Collapsed;
@@ -86,22 +139,16 @@ namespace WpfJavaLauncher.Views
             });
         }
 
-        // ========== 拖动核心 ==========
+        // ========== 拖动（全程 Canvas 坐标） ==========
 
         private void DownloadFloatingBall_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             _isDragging = false;
-            Window window = Window.GetWindow(this);
-            if (window == null) return;
-
-            if (!_dragModeActivated)
-            {
-                SwitchToDragMode(window);
-            }
-
-            _dragStartMouse = e.GetPosition(window);
-            _dragStartLeft = Margin.Left;
-            _dragStartTop = Margin.Top;
+            _dragStartMouse = e.GetPosition(LayoutCanvas);
+            _dragStartBallLeft = Canvas.GetLeft(DownloadFloatingBall);
+            _dragStartBallTop = Canvas.GetTop(DownloadFloatingBall);
+            if (double.IsNaN(_dragStartBallLeft)) _dragStartBallLeft = 0;
+            if (double.IsNaN(_dragStartBallTop)) _dragStartBallTop = 0;
 
             DownloadFloatingBall.CaptureMouse();
             e.Handled = true;
@@ -109,53 +156,33 @@ namespace WpfJavaLauncher.Views
 
         private void DownloadFloatingBall_MouseMove(object sender, MouseEventArgs e)
         {
-            if (e.LeftButton == MouseButtonState.Pressed && DownloadFloatingBall.IsMouseCaptured)
-            {
-                Window window = Window.GetWindow(this);
-                if (window == null) return;
+            if (e.LeftButton != MouseButtonState.Pressed || !DownloadFloatingBall.IsMouseCaptured)
+                return;
 
-                Point cur = e.GetPosition(window);
-                double dx = cur.X - _dragStartMouse.X;
-                double dy = cur.Y - _dragStartMouse.Y;
+            Point cur = e.GetPosition(LayoutCanvas);
+            double dx = cur.X - _dragStartMouse.X;
+            double dy = cur.Y - _dragStartMouse.Y;
 
-                if (!_isDragging && (Math.Abs(dx) > DragThreshold || Math.Abs(dy) > DragThreshold))
-                {
-                    _isDragging = true;
-                }
+            if (!_isDragging && (Math.Abs(dx) > DragThreshold || Math.Abs(dy) > DragThreshold))
+                _isDragging = true;
 
-                if (_isDragging)
-                {
-                    double newLeft = _dragStartLeft + dx;
-                    double newTop = _dragStartTop + dy;
+            if (!_isDragging) return;
 
-                    // ==============================================
-                    // 【关键修复】以球的边缘为边界，不再以控件左上角为边界
-                    // 球可以贴到窗口边缘，控件本体可以大部分在窗外
-                    // ==============================================
-                    // 球的左边缘 = 控件Left + BallX
-                    // 球的右边缘 = 控件Left + BallX + BallSize
-                    // 球的上边缘 = 控件Top + BallY
-                    // 球的下边缘 = 控件Top + BallY + BallSize
+            double newLeft = _dragStartBallLeft + dx;
+            double newTop = _dragStartBallTop + dy;
 
-                    double minLeft = EdgeMargin - BallX;               // 球左边缘 = 15
-                    double maxLeft = window.ActualWidth - EdgeMargin - BallX - BallSize; // 球右边缘 = 窗口宽-15
-                    double minTop = EdgeMargin - BallY;                // 球上边缘 = 15
-                    double maxTop = window.ActualHeight - EdgeMargin - BallY - BallSize; // 球下边缘 = 窗口高-15
+            double maxLeft = Math.Max(EdgeMargin, LayoutCanvas.ActualWidth - BallSize - EdgeMargin);
+            double maxTop = Math.Max(EdgeMargin, LayoutCanvas.ActualHeight - BallSize - EdgeMargin);
+            newLeft = Math.Clamp(newLeft, EdgeMargin, maxLeft);
+            newTop = Math.Clamp(newTop, EdgeMargin, maxTop);
 
-                    newLeft = Math.Clamp(newLeft, minLeft, maxLeft);
-                    newTop = Math.Clamp(newTop, minTop, maxTop);
+            Canvas.SetLeft(DownloadFloatingBall, newLeft);
+            Canvas.SetTop(DownloadFloatingBall, newTop);
 
-                    Margin = new Thickness(newLeft, newTop, 0, 0);
+            UpdateDockSide(newLeft, newTop);
+            if (DownloadPanel.Visibility == Visibility.Visible) UpdatePanelPosition();
 
-                    // 基于球的位置判断停靠方向
-                    UpdateDockSide(newLeft, newTop, window.ActualWidth, window.ActualHeight);
-
-                    if (DownloadPanel.Visibility == Visibility.Visible)
-                    {
-                        UpdatePanelPosition();
-                    }
-                }
-            }
+            e.Handled = true;
         }
 
         private void DownloadFloatingBall_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -172,6 +199,7 @@ namespace WpfJavaLauncher.Views
             }
 
             _isDragging = false;
+            e.Handled = true;
         }
 
         private void DownloadFloatingBall_LostMouseCapture(object sender, MouseEventArgs e)
@@ -179,35 +207,19 @@ namespace WpfJavaLauncher.Views
             _isDragging = false;
         }
 
-        // ========== 切换拖动模式（无缝切换） ==========
+        // ========== 停靠方向（用球的实时坐标） ==========
 
-        private void SwitchToDragMode(Window window)
+        private void UpdateDockSide(double ballLeft, double ballTop)
         {
-            Point p = TransformToAncestor(window).Transform(new Point(0, 0));
+            if (LayoutCanvas.ActualWidth <= 0 || LayoutCanvas.ActualHeight <= 0) return;
 
-            HorizontalAlignment = HorizontalAlignment.Left;
-            VerticalAlignment = VerticalAlignment.Top;
-
-            Margin = new Thickness(p.X, p.Y, 0, 0);
-
-            _dragModeActivated = true;
-        }
-
-        // ========== 停靠方向判断（基于球的位置） ==========
-
-        private void UpdateDockSide(double left, double top, double winW, double winH)
-        {
-            // 球的屏幕坐标
-            double ballLeft = left + BallX;
             double ballRight = ballLeft + BallSize;
-            double ballTop = top + BallY;
             double ballBottom = ballTop + BallSize;
 
-            // 球到各边的距离
-            double distLeft = ballLeft - EdgeMargin;
-            double distRight = (winW - EdgeMargin) - ballRight;
-            double distTop = ballTop - EdgeMargin;
-            double distBottom = (winH - EdgeMargin) - ballBottom;
+            double distLeft = ballLeft;
+            double distRight = LayoutCanvas.ActualWidth - ballRight;
+            double distTop = ballTop;
+            double distBottom = LayoutCanvas.ActualHeight - ballBottom;
 
             double minH = Math.Min(distLeft, distRight);
             double minV = Math.Min(distTop, distBottom);
@@ -217,41 +229,46 @@ namespace WpfJavaLauncher.Views
                 : (distTop < distBottom ? BallDockSide.Top : BallDockSide.Bottom);
         }
 
-        // ========== 面板弹出方向 ==========
+        // ========== 面板位置（用球实时坐标，并夹在画布内） ==========
 
         private void UpdatePanelPosition()
         {
-            double panelLeft, panelTop;
-            double ballRight = BallX + BallSize;
-            double ballBottom = BallY + BallSize;
+            if (LayoutCanvas.ActualWidth <= 0 || LayoutCanvas.ActualHeight <= 0) return;
 
+            double ballLeft = Canvas.GetLeft(DownloadFloatingBall);
+            double ballTop = Canvas.GetTop(DownloadFloatingBall);
+            if (double.IsNaN(ballLeft)) ballLeft = 0;
+            if (double.IsNaN(ballTop)) ballTop = 0;
+
+            double ballRight = ballLeft + BallSize;
+            double ballBottom = ballTop + BallSize;
+
+            double panelLeft, panelTop;
             switch (_currentDockSide)
             {
                 case BallDockSide.Bottom:
-                    // 球靠底部 → 面板向上弹出，右对齐球
                     panelLeft = ballRight - PanelW;
-                    panelTop = BallY - PanelH - Spacing;
+                    panelTop = ballTop - PanelH - Spacing;
                     break;
-
                 case BallDockSide.Top:
-                    // 球靠顶部 → 面板向下弹出，右对齐球
                     panelLeft = ballRight - PanelW;
                     panelTop = ballBottom + Spacing;
                     break;
-
                 case BallDockSide.Right:
-                    // 球靠右侧 → 面板向左弹出，下对齐球
-                    panelLeft = BallX - PanelW - Spacing;
+                    panelLeft = ballLeft - PanelW - Spacing;
                     panelTop = ballBottom - PanelH;
                     break;
-
                 case BallDockSide.Left:
                 default:
-                    // 球靠左侧 → 面板向右弹出，下对齐球
                     panelLeft = ballRight + Spacing;
                     panelTop = ballBottom - PanelH;
                     break;
             }
+
+            double maxPanelLeft = LayoutCanvas.ActualWidth - PanelW;
+            double maxPanelTop = LayoutCanvas.ActualHeight - PanelH;
+            panelLeft = Math.Clamp(panelLeft, 0, Math.Max(0, maxPanelLeft));
+            panelTop = Math.Clamp(panelTop, 0, Math.Max(0, maxPanelTop));
 
             Canvas.SetLeft(DownloadPanel, panelLeft);
             Canvas.SetTop(DownloadPanel, panelTop);

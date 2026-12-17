@@ -221,7 +221,9 @@ namespace WpfJavaLauncher.Services
                 return false;
             }
 
-            string ipArg = isHost ? "--ipv4 10.144.144.1" : "-d";
+            string ipArg = isHost 
+                ? "--ipv4 10.144.144.1 --enable-udp-broadcast-relay" 
+                : "-d";
             string arguments = $" -d --network-name {networkName} --network-secret {networkSecret} {ipArg} -p {PublicNode}";
 
             _log($"[联机] 正在启动隧道（{(isHost ? "房主" : "加入者")}）...\r\n");

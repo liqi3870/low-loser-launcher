@@ -294,7 +294,53 @@ namespace WpfJavaLauncher.Services
         // ============================================================
         // NeoForge 静默安装
         // ============================================================
+                /// <summary>
+        /// 确保指定原版版本的 jar 和 json 在本地存在；缺失则自动下载。
+        /// </summary>
+        private async Task EnsureVanillaInstalledAsync(string baseVersion)
+        {
+            string vanillaJsonPath = Path.Combine(MinecraftDir, "versions", baseVersion, $"{baseVersion}.json");
+            string vanillaJarPath = Path.Combine(MinecraftDir, "versions", baseVersion, $"{baseVersion}.jar");
 
+            if (File.Exists(vanillaJsonPath) && File.Exists(vanillaJarPath))
+                return; // 本地已有，直接装
+
+            Status($"本地缺少原版 {baseVersion}，正在自动下载游戏本体...");
+
+            string manifestJson = await _http.GetStringAsync("https://launchermeta.mojang.com/mc/game/version_manifest.json");
+            var manifest = JsonSerializer.Deserialize<VersionManifest>(manifestJson,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            var versionEntry = manifest?.versions?.FirstOrDefault(v => v.id == baseVersion);
+
+            if (versionEntry == null)
+                throw new Exception($"未找到原版 {baseVersion} 的下载信息");
+
+            string versionJsonText = await _http.GetStringAsync(versionEntry.url);
+            var versionJson = JsonSerializer.Deserialize<VersionJson>(versionJsonText,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            Directory.CreateDirectory(Path.GetDirectoryName(vanillaJsonPath)!);
+
+            var jarUrl = versionJson?.downloads?.client?.url;
+            if (string.IsNullOrEmpty(jarUrl))
+                throw new Exception("无法获取 client.jar 的下载地址");
+
+            Status($"正在下载原版 {baseVersion}.jar...");
+            await _download.DownloadFileSmartAsync(
+                jarUrl, vanillaJarPath,
+                versionJson?.downloads?.client?.sha1,
+                versionJson?.downloads?.client?.size ?? 0);
+
+            await File.WriteAllTextAsync(vanillaJsonPath, versionJsonText);
+
+            Status($"正在下载原版 {baseVersion} 的 Libraries...");
+            await _download.DownloadMissingLibrariesAsync(vanillaJsonPath, MinecraftDir, new LaunchService(Log));
+
+            Status($"正在下载原版 {baseVersion} 的 Assets...");
+            await _download.DownloadAssetsAsync(vanillaJsonPath, MinecraftDir);
+
+            Log($"[原版] {baseVersion} 下载完成！\r\n");
+        }
         public async Task<bool> InstallNeoForgeAsync(string selectedVersion)
         {
             selectedVersion = selectedVersion.Trim();
@@ -305,12 +351,16 @@ namespace WpfJavaLauncher.Services
             {
                 Progress(0);
                 Status($"正在准备安装 NeoForge (基于 {baseVersion})...");
-
-                // 直接使用 ForgeInstaller，CmlLib 内部会处理 neo 格式
+                await EnsureVanillaInstalledAsync(baseVersion);
                 var installer = new ForgeInstaller(_launcher);
-                
+                await EnsureVanillaInstalledAsync(baseVersion);
+                // 【核心修复】获取全局取消令牌，传给 CmlLib
+                var cts = _download.GetGlobalToken(); 
+
                 var options = new ForgeInstallOptions
                 {
+                    CancellationToken = cts, // 将 token 传入，CmlLib 内部会响应取消
+                    
                     FileProgress = new Progress<InstallerProgressChangedEventArgs>(e =>
                     {
                         if (e.TotalTasks > 0)
@@ -319,7 +369,6 @@ namespace WpfJavaLauncher.Services
                     })
                 };
 
-                // Install 方法会自动下载对应版本的 Forge/NeoForge 安装器并执行
                 string installedVersionName = await installer.Install(baseVersion, options);
 
                 Status($"NeoForge 安装成功！版本号：{installedVersionName}");
@@ -327,6 +376,13 @@ namespace WpfJavaLauncher.Services
                 Progress(100);
                 VersionsChanged?.Invoke();
                 return true;
+            }
+            catch (OperationCanceledException)
+            {
+                // 【修复】捕获到取消时，友好退出，不要当成错误弹窗
+                Status("NeoForge 安装已取消。");
+                Log("[NeoForge] 用户取消了安装。\r\n");
+                return false;
             }
             catch (Exception ex)
             {
@@ -373,8 +429,13 @@ namespace WpfJavaLauncher.Services
 
                 var installer = new ForgeInstaller(_launcher);
                 
+                // 【核心修复】获取全局取消令牌，传给 CmlLib
+                var cts = _download.GetGlobalToken(); 
+
                 var options = new ForgeInstallOptions
                 {
+                    CancellationToken = cts, // 将 token 传入
+                    
                     FileProgress = new Progress<InstallerProgressChangedEventArgs>(e =>
                     {
                         if (e.TotalTasks > 0)
@@ -390,6 +451,12 @@ namespace WpfJavaLauncher.Services
                 Progress(100);
                 VersionsChanged?.Invoke();
                 return true;
+            }
+            catch (OperationCanceledException)
+            {
+                Status("Forge 安装已取消。");
+                Log("[Forge] 用户取消了安装。\r\n");
+                return false;
             }
             catch (Exception ex)
             {

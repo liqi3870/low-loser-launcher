@@ -175,6 +175,7 @@
             </Border>
         </Grid>
             <!-- 右下角悬浮球 -->
-        <views:FloatingDownloadBall x:Name="DownloadBall" Panel.ZIndex="999" Margin="0,0,30,30" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
+        <views:FloatingDownloadBall x:Name="DownloadBall" Panel.ZIndex="999"
+                            HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
     </Grid>
 </Window>

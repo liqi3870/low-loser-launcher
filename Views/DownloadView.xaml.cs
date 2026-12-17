@@ -77,12 +77,12 @@ namespace WpfJavaLauncher.Views
             {
                 Dispatcher.Invoke(() =>
                 {
-                    // 如果本地认为正在下载，我们就手动抛出一个取消异常
                     if (_isDownloading)
                     {
                         SetDownloadStatus("❌ 下载已被悬浮球取消。");
                         _isDownloading = false;
                         _ctx.IsDownloading = false;
+                        _ctx.HasActiveDownload = false; // 关掉悬浮球
                         
                         // 恢复按钮状态
                         DownloadBtn.Content = "开始下载";
@@ -161,7 +161,8 @@ namespace WpfJavaLauncher.Views
             {
                 SetDownloadStatus("正在获取版本列表...");
                 const string manifestUrl = "https://launchermeta.mojang.com/mc/game/version_manifest.json";
-                var manifestJson = await _ctx.HttpClient.GetStringAsync(manifestUrl);
+                var token = _ctx.DownloadService.GetGlobalToken(); // 获取取消令牌
+                var manifestJson = await _ctx.HttpClient.GetStringAsync(manifestUrl, token);
                 var manifest = JsonSerializer.Deserialize<VersionManifest>(manifestJson,
                     new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
 
@@ -368,7 +369,9 @@ namespace WpfJavaLauncher.Views
             SetDownloadProgress(0);
             SetDownloadStatus("正在获取版本清单...");
 
-            var manifestJson = await _ctx.HttpClient.GetStringAsync(manifestUrl);
+            // 获取全局取消令牌
+            var token = _ctx.DownloadService.GetGlobalToken();
+            var manifestJson = await _ctx.HttpClient.GetStringAsync(manifestUrl, token);
             var manifest = JsonSerializer.Deserialize<VersionManifest>(manifestJson,
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
 
@@ -381,7 +384,7 @@ namespace WpfJavaLauncher.Views
             }
 
             SetDownloadStatus("正在获取版本信息...");
-            var versionJsonText = await _ctx.HttpClient.GetStringAsync(entry.url);
+            var versionJsonText = await _ctx.HttpClient.GetStringAsync(entry.url, token);
             var versionJson = JsonSerializer.Deserialize<VersionJson>(versionJsonText,
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
 
@@ -400,7 +403,9 @@ namespace WpfJavaLauncher.Views
             await _ctx.DownloadService.DownloadFileSmartAsync(
                 jarUrl, savePath,
                 versionJson?.downloads?.client?.sha1,
-                versionJson?.downloads?.client?.size ?? 0);
+                versionJson?.downloads?.client?.size ?? 0,
+                null, // progress 回调
+                token); // <--- 【核心修复】传入 token，取消才有效
             SetDownloadProgress(100);
 
             if (finalVersionName != originalVersion)
@@ -418,18 +423,24 @@ namespace WpfJavaLauncher.Views
                 }
             }
 
+            // 【核心修复】在落盘 JSON 和刷新列表前，再检查一次是否已经取消
+            token.ThrowIfCancellationRequested();
+
             string jsonPath = Path.Combine(saveDir, $"{finalVersionName}.json");
             File.WriteAllText(jsonPath, versionJsonText);
 
             string minecraftDir = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
 
-            // 下载 libraries（内部递归父版本，Fabric/NeoForge/自定义名版本也能下全原版库）
+            // 下载 libraries
             SetDownloadStatus($"正在下载 {finalVersionName} 的 libraries...");
             await _ctx.DownloadService.DownloadMissingLibrariesAsync(jsonPath, minecraftDir, _ctx.LaunchService);
 
             // 下载 assets
             SetDownloadStatus($"正在下载 {finalVersionName} 的 Assets 资源...");
             await _ctx.DownloadService.DownloadAssetsAsync(jsonPath, minecraftDir);
+
+            // 【核心修复】全都下完了，再检查一次，如果中途被取消，就不刷新版本列表
+            token.ThrowIfCancellationRequested();
 
             SetDownloadStatus($"下载完成！文件已保存到：{savePath}");
             NotifyVersionsChanged();
@@ -642,8 +653,12 @@ namespace WpfJavaLauncher.Views
             if (_isDownloading) return;
             _ctx.DownloadService.DownloadSource = (SourceCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "bmclapi";
 
-            string? selectedVersion = ShowVanillaSelectionDialog("选择 Forge 基础原版");
-            if (string.IsNullOrEmpty(selectedVersion)) return;
+            string? selectedVersion = _selectedVersion;
+            if (string.IsNullOrEmpty(selectedVersion))
+            {
+                MacMessageBox.Show("请先在上方列表中选择一个原版版本！", "提示");
+                return;
+            }
 
             SetBusy(true);
             try
@@ -669,14 +684,18 @@ namespace WpfJavaLauncher.Views
                 SetBusy(false);
                 _ctx.HasActiveDownload = false;
             }
-        }
+        }        
         private async void NeoForgeBtn_Click(object sender, RoutedEventArgs e)
         {
             if (_isDownloading) return;
             _ctx.DownloadService.DownloadSource = (SourceCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "bmclapi";
 
-            string? selectedVersion = ShowVanillaSelectionDialog("选择 NeoForge 基础原版");
-            if (string.IsNullOrEmpty(selectedVersion)) return;
+            string? selectedVersion = _selectedVersion;
+            if (string.IsNullOrEmpty(selectedVersion))
+            {
+                MacMessageBox.Show("请先在上方列表中选择一个原版版本！", "提示");
+                return;
+            }
 
             SetBusy(true);
             _ctx.HasActiveDownload = true;
@@ -687,7 +706,10 @@ namespace WpfJavaLauncher.Views
             {
                 bool ok = await _ctx.ModLoaderInstaller.InstallNeoForgeAsync(selectedVersion.Trim());
                 if (ok)
-                    MacMessageBox.Show("NeoForge 已静默安装完毕！\n请前往「启动游戏」页面启动。", "安装成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                {
+                    NotifyVersionsChanged();
+                    MacMessageBox.Show("NeoForge 已静默安装完毕！\n请前往「启动游戏」页面启动。", "安装成功");
+                }
             }
             catch (Exception ex)
             {
@@ -697,7 +719,7 @@ namespace WpfJavaLauncher.Views
             finally
             {
                 SetBusy(false);
-                _ctx.HasActiveDownload = false; // 收尾
+                _ctx.HasActiveDownload = false;
             }
         }
 

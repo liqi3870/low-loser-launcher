@@ -86,10 +86,10 @@ namespace WpfJavaLauncher.Views
         // ==================================================
         private async void JoinRoomBtn_Click(object sender, RoutedEventArgs e)
         {
-            // 【新增】没装 EasyTier 核心就引导去设置页安装
-            if (!EnsureEasyTierInstalled()) return;
+            string code = InviteCodeBox.Text.Trim().ToUpperInvariant().Replace(" ", "");
+            if (code.Length == 8 && !code.Contains("-"))
+                code = $"{code.Substring(0, 4)}-{code.Substring(4, 4)}";
 
-            string code = InviteCodeBox.Text.Trim();
             if (code == "XXXX-XXXX" || string.IsNullOrWhiteSpace(code))
             {
                 MacMessageBox.Show("请先输入朋友的邀请码。", "提示");

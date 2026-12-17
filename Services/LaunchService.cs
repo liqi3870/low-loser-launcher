@@ -296,6 +296,12 @@ namespace WpfJavaLauncher.Services
 
             foreach (var entry in ctx.VersionJson?.arguments?.jvm ?? new List<ArgumentEntry>())
             {
+                // 【新增】整组跳过 quickPlay，避免多个 quick play 选项同时传入导致游戏崩溃
+                string? entryValue = entry.value;
+                if (entryValue != null && entryValue.Contains("quickPlay"))
+                {
+                    continue;
+                }
                 if (!PassesRules(entry.rules)) continue;
 
                 if (entry.value == "-cp" ||
@@ -401,25 +407,40 @@ namespace WpfJavaLauncher.Services
         {
             var gameArgs = new List<string>();
 
-            foreach (var entry in ctx.VersionJson?.arguments?.game ?? new List<ArgumentEntry>())
+            // 【核心修复】如果当前版本有 inheritsFrom，先加载父版本的 arguments.game 并合并
+            var allGameEntries = new List<ArgumentEntry>();
+            if (!string.IsNullOrEmpty(ctx.VersionJson?.inheritsFrom))
+            {
+                string parentJsonPath = Path.Combine(ctx.MinecraftDir, "versions", ctx.VersionJson.inheritsFrom, $"{ctx.VersionJson.inheritsFrom}.json");
+                if (File.Exists(parentJsonPath))
+                {
+                    var parentText = File.ReadAllText(parentJsonPath);
+                    var parentJson = JsonSerializer.Deserialize<VersionJson>(parentText,
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (parentJson?.arguments?.game != null)
+                        allGameEntries.AddRange(parentJson.arguments.game);
+                }
+            }
+
+            // 子版本自己的 game 参数追加在后面（Forge 的 --launchTarget 等）
+            if (ctx.VersionJson?.arguments?.game != null)
+                allGameEntries.AddRange(ctx.VersionJson.arguments.game);
+
+            foreach (var entry in allGameEntries)
             {
                 if (entry.value == "--demo") continue;
                 if (!PassesRules(entry.rules)) continue;
+
                 var value = ReplacePlaceholders(entry.value, ctx.Classpath, ctx.NativesDir, ctx.GameDir,
                     ctx.AssetsDir, ctx.AssetIndex, ctx.VersionId, ctx.Uuid, ctx.AccessToken, ctx.Username,
-                    ctx.LauncherName, ctx.OsName, ctx.UserType); // 最后加上 ctx.UserType
+                    ctx.LauncherName, ctx.OsName, ctx.UserType);
 
                 if (string.IsNullOrWhiteSpace(value)) continue;
-
-                var trimmed = value.TrimEnd();
-                if (trimmed.StartsWith("--") && trimmed.Contains(' ') == false)
+                // 【核心修复】Quick Play 参数如果替换后只剩参数名（没有值），直接跳过
+                if (value.StartsWith("--quickPlay") && !value.Contains(' '))
                 {
-                    if (entry.value.Contains(' ') && !trimmed.Contains(' '))
-                    {
-                        continue;
-                    }
+                    continue;
                 }
-
                 if (value.StartsWith("--") && value.Contains(' '))
                 {
                     var parts = SplitArguments(value);
@@ -434,10 +455,29 @@ namespace WpfJavaLauncher.Services
                     gameArgs.Add(value);
                 }
             }
+            // 【核心修复】整组剔除 quickPlay 参数及其值，防止 "Only one quick play option can be specified" 崩溃
+            var filtered = new List<string>();
+            for (int i = 0; i < gameArgs.Count; i++)
+            {
+                string arg = gameArgs[i];
+                if (arg.StartsWith("--quickPlay", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 跳过参数名本身
+                    i++;
+                    // 再跳过紧跟它的值（占位符或空串）
+                    if (i < gameArgs.Count && !gameArgs[i].StartsWith("--"))
+                        continue;
+                    else
+                        i--;
+                    continue;
+                }
+                filtered.Add(arg);
+            }
+            gameArgs = filtered;
 
             return gameArgs;
-        }
 
+        }
         /// <summary>
         /// 判断 argument entry 的 rules 是否通过（当前系统是 windows）
         /// </summary>
@@ -526,10 +566,7 @@ private static string ReplacePlaceholders(
                 .Replace("${launcher_version}", "1.0")
                 .Replace("${resolution_width}", "854")
                 .Replace("${resolution_height}", "480")
-                .Replace("${quickPlayPath}", "")
-                .Replace("${quickPlaySingleplayer}", "")
-                .Replace("${quickPlayMultiplayer}", "")
-                .Replace("${quickPlayRealms}", "");
+;
         }
 
         /// <summary>

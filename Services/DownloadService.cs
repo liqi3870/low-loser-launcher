@@ -320,6 +320,7 @@ namespace WpfJavaLauncher.Services
                         }
 
                         // 3. 写入文件（追加模式），带进度回调
+                        // 3. 写入文件（追加模式），带进度回调
                         var fileMode = existingLength > 0 ? FileMode.Append : FileMode.Create;
                         await using (var contentStream = await response.Content.ReadAsStreamAsync(token))
                         await using (var fileStream = new FileStream(tempPath, fileMode, FileAccess.Write, FileShare.None))
@@ -327,12 +328,17 @@ namespace WpfJavaLauncher.Services
                             long totalSize = size > 0 ? size : (response.Content.Headers.ContentLength ?? 0);
                             long totalRead = existingLength;
                             var buffer = new byte[64 * 1024];
-                            int read;
-                            while ((read = await contentStream.ReadAsync(buffer, 0, buffer.Length, token)) > 0)
+                            
+                            while (true)
                             {
-                                token.ThrowIfCancellationRequested(); // 发现取消立刻抛出异常
-                                await fileStream.WriteAsync(buffer, 0, read, token);
-                                totalRead += read;
+                                // 在读取数据前，先检查是否已取消
+                                token.ThrowIfCancellationRequested(); 
+                                
+                                int readBytes = await contentStream.ReadAsync(buffer, 0, buffer.Length, token);
+                                if (readBytes == 0) break;
+
+                                await fileStream.WriteAsync(buffer, 0, readBytes, token);
+                                totalRead += readBytes;
                                 if (totalSize > 0 && progress != null)
                                 {
                                     progress.Report((int)(totalRead * 100 / totalSize));
@@ -672,6 +678,10 @@ namespace WpfJavaLauncher.Services
         /// 从 chunk.DownloadedBytes 位置开始，把剩余那段拉下来追加到临时文件。
         /// 硬性校验 206，不是 206 就抛，让上层换源。
         /// </summary>
+        /// <summary>
+        /// 从 chunk.DownloadedBytes 位置开始，把剩余那段拉下来追加到临时文件。
+        /// 硬性校验 206，不是 206 就抛，让上层换源。
+        /// </summary>
         private async Task DownloadChunkRangeAsync(string url, FileChunk chunk, Action<long> onBytes, CancellationToken ct)
         {
             // 用临时文件真实长度校正记录值，避免上次写到一半崩溃造成追加位置错位
@@ -714,19 +724,21 @@ namespace WpfJavaLauncher.Services
             await using var contentStream = await resp.Content.ReadAsStreamAsync(ct);
 
             var buffer = new byte[64 * 1024];
-            int read;
-            while ((read = await contentStream.ReadAsync(buffer, 0, buffer.Length, ct)) > 0)
+            while (true)
             {
-                ct.ThrowIfCancellationRequested();
-                await fs.WriteAsync(buffer, 0, read, ct);
-                chunk.DownloadedBytes += read;
-                onBytes?.Invoke(read);
+                ct.ThrowIfCancellationRequested(); // 前置检查
+                
+                int readBytes = await contentStream.ReadAsync(buffer, 0, buffer.Length, ct);
+                if (readBytes == 0) break;
+
+                await fs.WriteAsync(buffer, 0, readBytes, ct);
+                chunk.DownloadedBytes += readBytes;
+                onBytes?.Invoke(readBytes);
             }
 
             if (chunk.DownloadedBytes < chunk.TotalLength)
                 throw new IOException($"分片被提前截断：已下 {chunk.DownloadedBytes}/{chunk.TotalLength} 字节");
         }
-
         /// <summary>
         /// 多线程批量下载
         /// </summary>
@@ -745,7 +757,15 @@ namespace WpfJavaLauncher.Services
             SafeProgress(0);
             SafeStatus($"{label}（共 {total} 个文件）...");
 
-            var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = DownloadThreads };
+            // 确保全局取消令牌已初始化
+            if (_globalCts == null) _globalCts = new CancellationTokenSource();
+            
+            // 【核心修复】把全局取消令牌传给 Parallel，否则取消对这里的多线程无效
+            var parallelOptions = new ParallelOptions 
+            { 
+                MaxDegreeOfParallelism = DownloadThreads,
+                CancellationToken = _globalCts.Token 
+            };
             var failed = new System.Collections.Concurrent.ConcurrentBag<string>();
 
             // 分块会放大并发（文件数 × 分片数）：只有大文件不多时才启用分块，否则整批走单线程
@@ -925,7 +945,13 @@ namespace WpfJavaLauncher.Services
 
             int count = 0;
             int total = assetIndex.objects.Count;
-            var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = DownloadThreads };
+            // 【核心修复】传入全局取消令牌，让资源下载可以被随时打断
+            if (_globalCts == null) _globalCts = new CancellationTokenSource();
+            var parallelOptions = new ParallelOptions 
+            { 
+                MaxDegreeOfParallelism = DownloadThreads,
+                CancellationToken = _globalCts.Token
+            };
 
             var failedAssets = new System.Collections.Concurrent.ConcurrentBag<(string prefix, string hash)>();
             await Parallel.ForEachAsync(assetIndex.objects.Values, parallelOptions, async (obj, token) =>

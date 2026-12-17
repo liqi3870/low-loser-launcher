@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
-
+using WpfJavaLauncher;
 
 namespace WpfJavaLauncher.ViewModels
 {
@@ -476,7 +476,7 @@ namespace WpfJavaLauncher.ViewModels
                 sb.AppendLine(Log);
 
                 Clipboard.SetText(sb.ToString());
-                MessageBox.Show("诊断报告已生成并复制到剪贴板！\n请直接粘贴发给 AI 排错。",
+                MacMessageBox.Show("诊断报告已生成并复制到剪贴板！\n请直接粘贴发给 AI 排错。",
                     "复制成功", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
@@ -531,7 +531,7 @@ namespace WpfJavaLauncher.ViewModels
             }
             else
             {
-                MessageBox.Show("没有找到日志文件，请先启动一次游戏。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+                MacMessageBox.Show("没有找到日志文件，请先启动一次游戏。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
 
@@ -953,7 +953,7 @@ namespace WpfJavaLauncher.ViewModels
 
                 if (!_ctx.IsLaunching) return;
 
-                string gameDir = Path.Combine(_minecraftDir, "versions", version, "game");
+                string gameDir = Path.Combine(_minecraftDir, "versions", version);
                 Directory.CreateDirectory(gameDir);
 
                 ApplyGameLanguage(gameDir, LanguageCode);

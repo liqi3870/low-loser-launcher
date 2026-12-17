@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -37,6 +38,9 @@ namespace WpfJavaLauncher
 
             // 创建共享上下文与页面
             _ctx = new LauncherContext();
+            string minecraftDir = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
+            Directory.CreateDirectory(minecraftDir);
+            EnsureDirectoryPermissions(minecraftDir);
             _launchView = new LaunchView(_ctx);
             _versionView = new VersionView(_ctx);
             _javaView = new JavaView(_ctx);
@@ -259,7 +263,33 @@ namespace WpfJavaLauncher
             await _ctx.JavaScanner.ScanJavaPathsAsync();
             _ctx.NotifyJavaPathsChanged();
         }
+        /// <summary>
+        /// 启动时给 .minecraft 目录补全当前用户和 Administrators 的完全控制权限。
+        /// </summary>
+        private static void EnsureDirectoryPermissions(string dir)
+        {
+            try
+            {
+                if (!Directory.Exists(dir)) return;
 
+                string user = Environment.UserName;
+                string args = $"\"{dir}\" /grant \"{user}:(OI)(CI)F\" /grant \"Administrators:(OI)(CI)F\" /T /Q";
+
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "icacls.exe",
+                    Arguments = args,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+
+                using var proc = System.Diagnostics.Process.Start(psi);
+                proc?.WaitForExit(5000);
+            }
+            catch { /* 赋权失败不阻断启动 */ }
+        }
         #region 全局滚轮劫持
 
         /// <summary>
