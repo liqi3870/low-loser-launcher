@@ -417,22 +417,18 @@ namespace WpfJavaLauncher.ViewModels
             if (string.IsNullOrEmpty(version) || version == "暂无已下载版本") return;
 
             var config = LoadInstanceConfig(version);
-            var globalSettings = LoadSettings(); // 读取全局配置
+            var globalSettings = LoadSettings();
 
-            // 1. 优先使用这个版本独立配置的内存
-            if (!string.IsNullOrEmpty(config.MaxMemory))
-            {
-                Memory = config.MaxMemory;
-            }
-            // 2. 如果独立配置没有，再看全局配置有没有
-            else if (!string.IsNullOrEmpty(globalSettings.Memory))
+            // 【核心修改】内存只认全局设置，实例配置里的 MaxMemory 不再覆盖
+            if (!string.IsNullOrEmpty(globalSettings.Memory))
             {
                 Memory = globalSettings.Memory;
             }
-            // 3. 都没有，才开启智能分配
             else
             {
-                Memory = GetSmartMemoryRecommendation(version).ToString();
+                // 全局也没设过，才走智能分配兜底
+                var rec = GetSmartMemoryRecommendation(version);
+                Memory = rec.IsSuccess ? rec.MemoryGb.ToString() : "4";
                 AppendLog($"[智能分配] 已自动为 {version} 分配 {Memory} GB 内存。\r\n");
             }
             // 实例里没单独存玩家名字（空 / 默认占位 "Player"）时沿用全局设置，
@@ -1181,7 +1177,7 @@ namespace WpfJavaLauncher.ViewModels
                 {
                     VersionName = version,
                     JavaPath = _ctx.SelectedJava,
-                    MaxMemory = Memory?.Trim() ?? "",
+//                    MaxMemory = Memory?.Trim() ?? "",
                     PlayerName = Username?.Trim() ?? "",
                     CustomJvmArgs = CustomJvm?.Trim() ?? "",
                     Language = LanguageCode

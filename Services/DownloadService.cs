@@ -375,9 +375,20 @@ namespace WpfJavaLauncher.Services
                             await Task.Delay(delayMs);
                         }
                     }
+                    catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                    {
+                        // 是 15 秒连接超时，不是用户取消，走重试
+                        lastEx = new Exception("连接超时");
+                        SafeLog($"  [超时 {attempt}/{retries}] {host} - 15 秒内未响应\r\n");
+                        if (attempt < retries)
+                        {
+                            int delayMs = 1000 * (int)Math.Pow(2, attempt - 1);
+                            await Task.Delay(delayMs);
+                        }
+                    }
                     catch (OperationCanceledException)
                     {
-                        throw; // 取消异常直接抛出，不重试
+                        throw; // 用户取消，直接抛
                     }
                     catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.RequestedRangeNotSatisfiable)
                     {
@@ -744,8 +755,12 @@ namespace WpfJavaLauncher.Services
         /// </summary>
         public async Task DownloadAllAsync(List<(string Url, string Path, string Sha1, long Size)> tasks, string label = "下载文件")
         {
-            // 确保全局取消令牌已初始化，避免 _globalCts 为 null 时传入 default 令牌导致漏网之鱼
-            if (_globalCts == null) _globalCts = new CancellationTokenSource();
+            // 确保全局取消令牌已初始化；如果上次取消过，这里重置一个干净的
+            if (_globalCts == null || _globalCts.IsCancellationRequested)
+            {
+                _globalCts?.Dispose();
+                _globalCts = new CancellationTokenSource();
+            }
 
             // 去重：同一个路径只下最后一次
             var unique = new Dictionary<string, (string Url, string Path, string Sha1, long Size)>(StringComparer.OrdinalIgnoreCase);
@@ -757,8 +772,12 @@ namespace WpfJavaLauncher.Services
             SafeProgress(0);
             SafeStatus($"{label}（共 {total} 个文件）...");
 
-            // 确保全局取消令牌已初始化
-            if (_globalCts == null) _globalCts = new CancellationTokenSource();
+            // 确保全局取消令牌已初始化；如果上次取消过，这里重置一个干净的
+            if (_globalCts == null || _globalCts.IsCancellationRequested)
+            {
+                _globalCts?.Dispose();
+                _globalCts = new CancellationTokenSource();
+            }
             
             // 【核心修复】把全局取消令牌传给 Parallel，否则取消对这里的多线程无效
             var parallelOptions = new ParallelOptions 
@@ -778,7 +797,11 @@ namespace WpfJavaLauncher.Services
                 int perFile = Math.Max(2, DownloadThreads / Math.Max(2, MaxConcurrentChunksPerFile));
                 if (perFile < DownloadThreads)
                 {
-                    parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = perFile };
+                    parallelOptions = new ParallelOptions 
+                    { 
+                        MaxDegreeOfParallelism = perFile,
+                        CancellationToken = _globalCts.Token
+                    };
                     SafeLog($"[分块] 本批有 {chunkableFiles} 个大文件，文件并发降至 {perFile}（分片并发另算）\r\n");
                 }
             }

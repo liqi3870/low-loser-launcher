@@ -154,6 +154,13 @@ namespace WpfJavaLauncher.Views
                 return;
             }
 
+            // 【核心修复】安装或下载进行中，禁止删除版本，避免把正在安装的文件删掉导致崩溃
+            if (_ctx.IsDownloading || _ctx.IsLaunching)
+            {
+                MacMessageBox.Show("当前有安装或下载任务正在进行，请等待完成后再删除版本。", "请稍候");
+                return;
+            }
+
             if (!MacMessageBox.Confirm($"确定要彻底删除【{selected.VersionName}】吗？\n警告：该版本下的所有存档和 Mod 都会消失！", "危险操作"))
                 return;
 

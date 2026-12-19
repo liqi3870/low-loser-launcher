@@ -1,3 +1,6 @@
+extern alias ForgeLib;
+extern alias NeoForgeLib;
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -5,14 +8,12 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
-using System.Text.Json;      // <--- 保留这一个
+using System.Threading;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using CmlLib.Core;
-using CmlLib.Core.Installer.Forge;
 using CmlLib.Core.Installers;
-
-
 namespace WpfJavaLauncher.Services
 {
     /// <summary>
@@ -352,34 +353,98 @@ namespace WpfJavaLauncher.Services
                 Progress(0);
                 Status($"正在准备安装 NeoForge (基于 {baseVersion})...");
                 await EnsureVanillaInstalledAsync(baseVersion);
-                var installer = new ForgeInstaller(_launcher);
-                await EnsureVanillaInstalledAsync(baseVersion);
-                // 【核心修复】获取全局取消令牌，传给 CmlLib
-                var cts = _download.GetGlobalToken(); 
 
-                var options = new ForgeInstallOptions
+                // 1. 从 CDN 拉 maven-metadata.xml，解析出适配的 NeoForge 版本
+                string metadataUrl = "https://neoforged.forgecdn.net/releases/net/neoforged/neoforge/maven-metadata.xml";
+                Status("正在从 CDN 获取 NeoForge 版本列表...");
+                string metadataXml = await _http.GetStringAsync(metadataUrl);
+
+                // baseVersion 例如 "1.21.11" → 前缀 "21.11."
+                string mcShort = baseVersion.StartsWith("1.") ? baseVersion.Substring(2) : baseVersion;
+                var matches = Regex.Matches(metadataXml, @"<version>([^<]+)</version>");
+                string? nfVersion = matches
+                    .Select(m => m.Groups[1].Value)
+                    .Where(v => v.StartsWith(mcShort + "."))
+                    .OrderByDescending(v => v, StringComparer.OrdinalIgnoreCase)
+                    .FirstOrDefault();
+
+                if (string.IsNullOrEmpty(nfVersion))
                 {
-                    CancellationToken = cts, // 将 token 传入，CmlLib 内部会响应取消
-                    
-                    FileProgress = new Progress<InstallerProgressChangedEventArgs>(e =>
+                    Status($"未找到适配 MC {baseVersion} 的 NeoForge 版本");
+                    return false;
+                }
+
+                Log($"[NeoForge] 选中版本: {nfVersion}\r\n");
+
+                // 2. 从 CDN 下载 installer jar
+                string cdnBase = "https://neoforged.forgecdn.net/releases/net/neoforged/neoforge";
+                string installerUrl = $"{cdnBase}/{nfVersion}/neoforge-{nfVersion}-installer.jar";
+                string installerJarPath = Path.Combine(MinecraftDir, "cache", "installer_data", $"neoforge-{nfVersion}-installer.jar");
+                Directory.CreateDirectory(Path.GetDirectoryName(installerJarPath)!);
+
+                Status($"正在下载 NeoForge {nfVersion} 安装器...");
+                Log($"[NeoForge] 下载: {installerUrl}\r\n");
+                await _download.DownloadFileSmartAsync(installerUrl, installerJarPath);
+
+                // 3. 解压 installer 并准备 processors
+                string clientJarPath = Path.Combine(MinecraftDir, "versions", baseVersion, $"{baseVersion}.jar");
+                var (versionJsonPath, processors, processorLibs) =
+                    await ExtractAndPrepareInstaller(installerJarPath, MinecraftDir, baseVersion, nfVersion);
+
+                // 4. 运行 processors
+                await RunProcessors(processors, processorLibs, installerJarPath, MinecraftDir, baseVersion, clientJarPath);
+                // 手动给 minecraft-client-patched jar 补 Minecraft-Dists 属性
+                string patchedJar = Path.Combine(MinecraftDir, "libraries", "net", "neoforged", "minecraft-client-patched", nfVersion, $"minecraft-client-patched-{nfVersion}.jar");
+                if (File.Exists(patchedJar))
+                {
+                    try
                     {
-                        if (e.TotalTasks > 0)
-                            Progress((int)(e.ProgressedTasks * 100.0 / e.TotalTasks));
-                        Status($"正在处理: {e.Name}");
-                    })
-                };
+                        using var zip = ZipFile.Open(patchedJar, ZipArchiveMode.Update);
+                        var manifestEntry = zip.GetEntry("META-INF/MANIFEST.MF");
+                        if (manifestEntry != null)
+                        {
+                            string manifestContent;
+                            using (var reader = new StreamReader(manifestEntry.Open()))
+                                manifestContent = reader.ReadToEnd();
 
-                string installedVersionName = await installer.Install(baseVersion, options);
+                            if (!manifestContent.Contains("Minecraft-Dists"))
+                            {
+                                manifestEntry.Delete();
+                                var newEntry = zip.CreateEntry("META-INF/MANIFEST.MF");
+                                using var writer = new StreamWriter(newEntry.Open());
+                                writer.Write(manifestContent.TrimEnd() + "\r\nMinecraft-Dists: client server\r\n");
+                                Log("[NeoForge] 已手动注入 Minecraft-Dists 属性\r\n");
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Log($"[NeoForge] 注入 Minecraft-Dists 失败: {ex.Message}\r\n");
+                    }
+                }
+                // 5. 把 version.json 放到 versions/neoforge-{nfVersion}/
+                string finalVersionName = $"neoforge-{nfVersion}";
+                string versionDir = Path.Combine(MinecraftDir, "versions", finalVersionName);
+                Directory.CreateDirectory(versionDir);
+                string targetJsonPath = Path.Combine(versionDir, $"{finalVersionName}.json");
 
-                Status($"NeoForge 安装成功！版本号：{installedVersionName}");
-                Log($"[NeoForge] 成功安装: {installedVersionName}\r\n");
+                string versionJsonText = await File.ReadAllTextAsync(versionJsonPath);
+                var versionNode = System.Text.Json.Nodes.JsonNode.Parse(versionJsonText);
+                if (versionNode != null)
+                {
+                    versionNode["id"] = finalVersionName;
+                    versionJsonText = versionNode.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+                }
+                await File.WriteAllTextAsync(targetJsonPath, versionJsonText);
+
+                Status($"NeoForge 安装成功！版本号：{finalVersionName}");
+                Log($"[NeoForge] 成功安装: {finalVersionName}\r\n");
                 Progress(100);
                 VersionsChanged?.Invoke();
                 return true;
             }
             catch (OperationCanceledException)
             {
-                // 【修复】捕获到取消时，友好退出，不要当成错误弹窗
                 Status("NeoForge 安装已取消。");
                 Log("[NeoForge] 用户取消了安装。\r\n");
                 return false;
@@ -427,15 +492,15 @@ namespace WpfJavaLauncher.Services
                 Progress(0);
                 Status($"正在准备安装 Forge (基于 {baseVersion})...");
 
-                var installer = new ForgeInstaller(_launcher);
-                
-                // 【核心修复】获取全局取消令牌，传给 CmlLib
-                var cts = _download.GetGlobalToken(); 
+                var installer = new ForgeLib::CmlLib.Core.Installer.Forge.ForgeInstaller(_launcher);
 
-                var options = new ForgeInstallOptions
+                // 【核心修复】获取全局取消令牌，传给 CmlLib
+                var cts = _download.GetGlobalToken();
+
+                var options = new ForgeLib::CmlLib.Core.Installer.Forge.ForgeInstallOptions
                 {
-                    CancellationToken = cts, // 将 token 传入
-                    
+                    CancellationToken = cts,
+
                     FileProgress = new Progress<InstallerProgressChangedEventArgs>(e =>
                     {
                         if (e.TotalTasks > 0)
@@ -779,6 +844,28 @@ namespace WpfJavaLauncher.Services
             string content = reader.ReadToEnd();
             var match = Regex.Match(content, @"Main-Class:\s*([^\r\n]+)");
             return match.Success ? match.Groups[1].Value.Trim() : "";
+        }
+        /// <summary>
+        /// 把发往 maven.neoforged.net 的请求重定向到 neoforged.forgecdn.net。
+        /// </summary>
+        public class NeoForgeCdnRedirectHandler : DelegatingHandler
+        {
+            public NeoForgeCdnRedirectHandler() : base(new HttpClientHandler()) { }
+
+            protected override Task<HttpResponseMessage> SendAsync(
+                HttpRequestMessage request, CancellationToken cancellationToken)
+            { 
+                if (request.RequestUri != null &&
+                    request.RequestUri.Host.Equals("maven.neoforged.net", StringComparison.OrdinalIgnoreCase))
+                {
+                    var builder = new UriBuilder(request.RequestUri)
+                    {
+                        Host = "neoforged.forgecdn.net"
+                    };
+                    request.RequestUri = builder.Uri;
+                }
+                return base.SendAsync(request, cancellationToken);
+            }
         }
     }
 }
