@@ -491,16 +491,15 @@ namespace WpfJavaLauncher.Services
             {
                 Progress(0);
                 Status($"正在准备安装 Forge (基于 {baseVersion})...");
+                await EnsureVanillaInstalledAsync(baseVersion);
 
                 var installer = new ForgeLib::CmlLib.Core.Installer.Forge.ForgeInstaller(_launcher);
 
-                // 【核心修复】获取全局取消令牌，传给 CmlLib
                 var cts = _download.GetGlobalToken();
 
                 var options = new ForgeLib::CmlLib.Core.Installer.Forge.ForgeInstallOptions
                 {
                     CancellationToken = cts,
-
                     FileProgress = new Progress<InstallerProgressChangedEventArgs>(e =>
                     {
                         if (e.TotalTasks > 0)
@@ -589,7 +588,8 @@ namespace WpfJavaLauncher.Services
 
                         if (!string.IsNullOrEmpty(url) && url.Contains("maven.neoforged.net"))
                             url = url.Replace("https://maven.neoforged.net", "https://neoforged.forgecdn.net");
-
+                        if (!string.IsNullOrEmpty(url) && url.Contains("maven.minecraftforge.net"))
+                            url = url.Replace("https://maven.minecraftforge.net", "https://maven.minecraftforge.net");
                         if (!string.IsNullOrEmpty(url) && !string.IsNullOrEmpty(path))
                             downloadTasks.Add((url, Path.Combine(libsDir, path.Replace('/', Path.DirectorySeparatorChar)), sha1, size));
                     }
@@ -619,6 +619,7 @@ namespace WpfJavaLauncher.Services
                                 {
                                     cUrl = cUrl.Replace("https://maven.neoforged.net", "https://neoforged.forgecdn.net");
                                 }
+
                             }
 
                             if (!string.IsNullOrEmpty(cUrl))

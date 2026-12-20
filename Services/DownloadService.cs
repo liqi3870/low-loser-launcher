@@ -152,8 +152,6 @@ namespace WpfJavaLauncher.Services
             ("https://libraries.minecraft.net", "https://bmclapi2.bangbang93.com/maven"),
             ("https://meta.fabricmc.net", "https://bmclapi2.bangbang93.com/fabric-meta"),
             ("https://maven.fabricmc.net", "https://bmclapi2.bangbang93.com/maven"),
-            ("https://maven.minecraftforge.net", "https://bmclapi2.bangbang93.com/maven"),
-            ("https://files.minecraftforge.net/maven", "https://bmclapi2.bangbang93.com/maven"),
             ("https://maven.neoforged.net/releases", "https://bmclapi2.bangbang93.com/maven"),
             ("https://cdn.modrinth.com", "https://mod.mcimirror.top")
         };
@@ -906,8 +904,10 @@ namespace WpfJavaLauncher.Services
                         fallbackUrl = $"https://maven.fabricmc.net/{groupId}/{artifactId}/{ver}/{fileName}";
                     else if (lib.name.StartsWith("org.quiltmc:"))
                         fallbackUrl = $"https://maven.quiltmc.org/repository/release/{groupId}/{artifactId}/{ver}/{fileName}";
-                    else if (lib.name.StartsWith("net.neoforged") || lib.name.StartsWith("cpw.mods") || lib.name.StartsWith("net.minecraftforge"))
+                    else if (lib.name.StartsWith("net.neoforged") || lib.name.StartsWith("cpw.mods"))
                         fallbackUrl = $"https://neoforged.forgecdn.net/releases/{groupId}/{artifactId}/{ver}/{fileName}";
+                    else if (lib.name.StartsWith("net.minecraftforge"))
+                        fallbackUrl = $"https://maven.minecraftforge.net/{groupId}/{artifactId}/{ver}/{fileName}";
                     else
                         fallbackUrl = $"https://libraries.minecraft.net/{groupId}/{artifactId}/{ver}/{fileName}";
 

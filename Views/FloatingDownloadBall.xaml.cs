@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace WpfJavaLauncher.Views
@@ -98,11 +99,18 @@ namespace WpfJavaLauncher.Views
 
         // ========== 下载状态刷新 ==========
 
-        private async void UpdateFloatingBall()
+        private CancellationTokenSource? _hideDelayCts;
+
+        private void UpdateFloatingBall()
         {
             if (_ctx == null) return;
-            await Dispatcher.InvokeAsync(async () =>
+            Dispatcher.Invoke(() =>
             {
+                // 每次状态变化，先取消上一个正在等待的隐藏延迟
+                _hideDelayCts?.Cancel();
+                _hideDelayCts?.Dispose();
+                _hideDelayCts = null;
+
                 if (_ctx.HasActiveDownload)
                 {
                     Visibility = Visibility.Visible;
@@ -124,19 +132,35 @@ namespace WpfJavaLauncher.Views
                 }
                 else
                 {
-                    await Task.Delay(800);
-
-                    // 延迟期间可能又开始下载，重新检查
-                    if (_ctx != null
-                        && !_ctx.HasActiveDownload
-                        && DownloadPanel.Visibility != Visibility.Visible)
-                    {
-                        Visibility = Visibility.Collapsed;
-                        DownloadPanel.Visibility = Visibility.Collapsed;
-                        BallRotateTransform.BeginAnimation(RotateTransform.AngleProperty, null);
-                    }
+                    // 延迟 800ms 再隐藏，用 CTS 支持取消
+                    var cts = new CancellationTokenSource();
+                    _hideDelayCts = cts;
+                    _ = HideAfterDelayAsync(cts.Token);
                 }
             });
+        }
+
+        private async Task HideAfterDelayAsync(CancellationToken token)
+        {
+            try
+            {
+                await Task.Delay(800, token);
+            }
+            catch (OperationCanceledException)
+            {
+                return; // 期间又有新下载，取消隐藏
+            }
+
+            if (_ctx != null && !_ctx.HasActiveDownload)
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    // 下载结束了，不管面板是否展开，都收起球和面板
+                    Visibility = Visibility.Collapsed;
+                    DownloadPanel.Visibility = Visibility.Collapsed;
+                    BallRotateTransform.BeginAnimation(RotateTransform.AngleProperty, null);
+                });
+            }
         }
 
         // ========== 拖动（全程 Canvas 坐标） ==========
