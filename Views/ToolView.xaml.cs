@@ -39,20 +39,16 @@ namespace WpfJavaLauncher.Views
         // ==================================================
         private async void CreateRoomBtn_Click(object sender, RoutedEventArgs e)
         {
-            // 【新增】没装 EasyTier 核心就引导去设置页安装
-            if (!EnsureEasyTierInstalled()) return;
-
-            CreateRoomBtn.IsEnabled = false;
-            SetLinkStatus("正在启动 EasyTier 核心...");
-            
             try
             {
-                if (_ctx.TunnelService == null)
+                if (!_ctx.TunnelService.IsInstalled())
                 {
-                    SetLinkStatus("❌ 异常：TunnelService 为空，请检查 LauncherContext 是否实例化。");
-                    CreateRoomBtn.IsEnabled = true;
+                    MacMessageBox.Show("未检测到 EasyTier 联机核心，请前往「设置」页面一键安装。", "缺少组件");
                     return;
                 }
+
+                CreateRoomBtn.IsEnabled = false;
+                SetLinkStatus("正在启动 EasyTier...");
 
                 string code = _ctx.TunnelService.GenerateInviteCode();
                 bool ok = await _ctx.TunnelService.StartTunnelAsync(code, isHost: true);
@@ -63,66 +59,67 @@ namespace WpfJavaLauncher.Views
                     StopRoomBtn.IsEnabled = true;
                     JoinRoomBtn.IsEnabled = false;
 
-                    SetLinkStatus($"✅ 房间已创建！请把邀请码发给朋友。\n\n等待朋友加入后，游戏内开启「对局域网开放」，朋友将自动看到你的房间（或者让他连接 10.144.144.1）。");
+                    SetLinkStatus("✅ 房间已创建！请把邀请码发给朋友。\n\n朋友加入后，在游戏里开启「对局域网开放」，对方连接 10.144.144.1 即可。");
                     GameIpText.Text = "你的虚拟 IP：10.144.144.1";
                     GameIpText.Visibility = Visibility.Visible;
                 }
                 else
                 {
-                    SetLinkStatus("❌ 房间创建失败，请检查是否以管理员身份运行，且 easytier-core.exe 存在。");
+                    SetLinkStatus("❌ 房间创建失败，请查看日志。");
                     CreateRoomBtn.IsEnabled = true;
                 }
             }
             catch (Exception ex)
             {
-                // 【关键】把真正的死因打在 UI 上
-                SetLinkStatus($"💥 崩溃原因：{ex.Message}\n\n详细堆栈：\n{ex.StackTrace}");
+                SetLinkStatus($"💥 崩溃：{ex.GetType().Name}\n{ex.Message}");
                 _ctx.LogCallback($"[联机崩溃] {ex}\r\n");
+                CreateRoomBtn.IsEnabled = true;
             }
         }
 
-        // ==================================================
-        // 联机：加入房间
-        // ==================================================
         private async void JoinRoomBtn_Click(object sender, RoutedEventArgs e)
         {
-            string code = InviteCodeBox.Text.Trim().ToUpperInvariant().Replace(" ", "");
-            if (code.Length == 8 && !code.Contains("-"))
-                code = $"{code.Substring(0, 4)}-{code.Substring(4, 4)}";
-
-            if (code == "XXXX-XXXX" || string.IsNullOrWhiteSpace(code))
-            {
-                MacMessageBox.Show("请先输入朋友的邀请码。", "提示");
-                return;
-            }
-
-            JoinRoomBtn.IsEnabled = false;
-            SetLinkStatus("正在加入 EasyTier 网络...");
             try
             {
+                if (!_ctx.TunnelService.IsInstalled())
+                {
+                    MacMessageBox.Show("未检测到 EasyTier 联机核心，请前往「设置」页面一键安装。", "缺少组件");
+                    return;
+                }
+
+                string code = InviteCodeBox.Text.Trim();
+                if (code == "XXXX-XXXX" || string.IsNullOrWhiteSpace(code))
+                {
+                    MacMessageBox.Show("请先输入朋友的邀请码。", "提示");
+                    return;
+                }
+
+                JoinRoomBtn.IsEnabled = false;
+                SetLinkStatus("正在加入 EasyTier 网络...");
+
                 bool ok = await _ctx.TunnelService.StartTunnelAsync(code, isHost: false);
                 if (ok)
                 {
                     StopRoomBtn.IsEnabled = true;
                     CreateRoomBtn.IsEnabled = false;
 
-                    SetLinkStatus($"✅ 已加入房间！\n\n请在游戏里打开多人游戏，直接连接服务器地址：\n10.144.144.1:25565\n（如果房主开放了局域网，也可以直接刷新看到房间）");
-                    GameIpText.Text = "请连接：10.144.144.1:25565";
+                    SetLinkStatus("✅ 已加入房间！\n\n请打开游戏，在多人游戏中直接连接：\n10.144.144.1");
+                    GameIpText.Text = "请连接：10.144.144.1";
                     GameIpText.Visibility = Visibility.Visible;
                 }
                 else
                 {
-                    SetLinkStatus("❌ 加入失败，请检查邀请码是否正确。");
+                    SetLinkStatus("❌ 加入失败，请检查邀请码或查看日志。");
                     JoinRoomBtn.IsEnabled = true;
                 }
             }
             catch (Exception ex)
             {
-                SetLinkStatus($"❌ 异常：{ex.Message}");
+                SetLinkStatus($"💥 崩溃：{ex.GetType().Name}\n{ex.Message}");
+                _ctx.LogCallback($"[联机崩溃] {ex}\r\n");
                 JoinRoomBtn.IsEnabled = true;
             }
         }
-
         // ==================================================
         // 联机：断开
         // ==================================================
