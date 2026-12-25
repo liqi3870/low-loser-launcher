@@ -13,13 +13,11 @@
         <StackPanel Orientation="Vertical" Margin="0,0,15,20">
             <TextBlock Text="设置" Style="{StaticResource PageTitle}"/>
 
-            <!-- ================= 分组 1：外观与背景 ================= -->
+            <!-- 分组 1：外观与音乐 -->
             <Border Background="#F8FAFC" CornerRadius="12" Padding="25" Margin="0,0,0,20" BorderBrush="#E2E8F0" BorderThickness="1">
                 <StackPanel>
-                    <!-- 组标题 -->
                     <TextBlock Text="🎨 外观与音乐" FontSize="18" FontWeight="Bold" Foreground="#1E293B" Margin="0,0,0,20"/>
 
-                    <!-- 背景图片 -->
                     <TextBlock Text="背景图片/视频" Style="{StaticResource FieldLabel}"/>
                     <TextBlock Text="支持 JPG / PNG / GIF / MP4 / WMV。留空则使用默认背景。"
                                Foreground="#94A3B8" FontSize="12" Margin="0,0,0,8"/>
@@ -29,21 +27,42 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="BgPathBox" Grid.Column="0" IsReadOnly="True" Background="#FFFFFF"/>
-                        <Button x:Name="BrowseBtn" Grid.Column="1" Content="浏览..." Margin="10,0,0,0"
+                        <TextBox Grid.Column="0"
+                                 Text="{Binding BackgroundImagePath, Mode=OneWay}"
+                                 IsReadOnly="True"
+                                 Background="#FFFFFF"/>
+                        <Button Grid.Column="1"
+                                Content="浏览..."
+                                Command="{Binding BrowseBackgroundCommand}"
+                                Margin="10,0,0,0"
                                 Style="{StaticResource SecondaryButton}"
-                                Height="36" MinWidth="80" Background="#FFFFFF"
-                                Foreground="#475569" BorderBrush="#E2E8F0" BorderThickness="1" Cursor="Hand"/>
-                        <Button x:Name="ClearBtn" Grid.Column="2" Content="恢复默认" Margin="10,0,0,0"
+                                Height="36"
+                                MinWidth="80"
+                                Background="#FFFFFF"
+                                Foreground="#475569"
+                                BorderBrush="#E2E8F0"
+                                BorderThickness="1"
+                                Cursor="Hand"/>
+                        <Button Grid.Column="2"
+                                Content="恢复默认"
+                                Command="{Binding ClearBackgroundCommand}"
+                                Margin="10,0,0,0"
                                 Style="{StaticResource SecondaryButton}"
-                                Height="36" MinWidth="80" Background="#FEF2F2"
-                                Foreground="#DC2626" BorderBrush="#FCA5A5" BorderThickness="1" Cursor="Hand"/>
+                                Height="36"
+                                MinWidth="80"
+                                Background="#FEF2F2"
+                                Foreground="#DC2626"
+                                BorderBrush="#FCA5A5"
+                                BorderThickness="1"
+                                Cursor="Hand"/>
                     </Grid>
 
-                    <!-- 状态提示 -->
-                    <TextBlock x:Name="StatusText" Foreground="#10B981" FontWeight="Bold" Visibility="Collapsed" Text="✅ 设置已保存，背景已更新！" Margin="0,0,0,10"/>
+                    <TextBlock Text="{Binding SaveStatusText}"
+                               Foreground="#10B981"
+                               FontWeight="Bold"
+                               Visibility="{Binding StatusVisibility}"
+                               Margin="0,0,0,10"/>
 
-                    <!-- 背景音乐 -->
                     <TextBlock Text="启动器背景音乐 (.mp3)" Style="{StaticResource FieldLabel}"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -51,41 +70,50 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-
-                        <TextBox x:Name="MusicPathBox" Grid.Column="0" IsReadOnly="True" Background="#FFFFFF" ToolTip="选择本地 MP3 文件"/>
-
-                        <!-- 【修复】把 Padding 换成 Height 和 MinWidth -->
-                        <Button x:Name="BrowseMusicBtn" Grid.Column="1" Content="浏览..." Margin="10,0,0,0"
+                        <TextBox Grid.Column="0"
+                                 Text="{Binding MusicPath, Mode=OneWay}"
+                                 IsReadOnly="True"
+                                 Background="#FFFFFF"
+                                 ToolTip="选择本地 MP3 文件"/>
+                        <Button Grid.Column="1"
+                                Content="浏览..."
+                                Command="{Binding BrowseMusicCommand}"
+                                Margin="10,0,0,0"
                                 Style="{StaticResource SecondaryButton}"
-                                Height="38" MinWidth="80" Background="#FFFFFF"
-                                Foreground="#475569" BorderBrush="#E2E8F0" BorderThickness="1" Cursor="Hand"/>
-
-                        <!-- 【修复】让勾选框垂直居中，不要被挤压 -->
-                        <CheckBox x:Name="EnableMusicCheck" Grid.Column="2" Content="开启背景音乐"
-                                  VerticalAlignment="Center" Margin="15,0,0,0" FontSize="14" Cursor="Hand"/>
+                                Height="38"
+                                MinWidth="80"
+                                Background="#FFFFFF"
+                                Foreground="#475569"
+                                BorderBrush="#E2E8F0"
+                                BorderThickness="1"
+                                Cursor="Hand"/>
+                        <CheckBox Grid.Column="2"
+                                  Content="开启背景音乐"
+                                  IsChecked="{Binding EnableMusic, Mode=TwoWay}"
+                                  VerticalAlignment="Center"
+                                  Margin="15,0,0,0"
+                                  FontSize="14"
+                                  Cursor="Hand"/>
                     </Grid>
                 </StackPanel>
             </Border>
 
-            <!-- ================= 分组 2：启动动画自定义 ================= -->
+            <!-- 分组 2：启动动画 -->
             <Border Background="#F8FAFC" CornerRadius="12" Padding="25" Margin="0,0,0,20" BorderBrush="#E2E8F0" BorderThickness="1">
                 <StackPanel>
-                    <!-- 组标题 -->
                     <TextBlock Text="🎬 启动动画自定义" FontSize="18" FontWeight="Bold" Foreground="#1E293B" Margin="0,0,0,20"/>
-
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
-                        <!-- 左边 -->
                         <StackPanel Grid.Column="0" Margin="0,0,15,0">
                             <TextBlock Text="动画主标题" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="SplashTitleBox" Margin="0,0,0,15" Background="#FFFFFF"/>
+                            <TextBox Text="{Binding SplashTitle, Mode=TwoWay}" Margin="0,0,0,15" Background="#FFFFFF"/>
 
                             <TextBlock Text="动画副标题" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="SplashSubBox" Margin="0,0,0,15" Background="#FFFFFF"/>
+                            <TextBox Text="{Binding SplashSubTitle, Mode=TwoWay}" Margin="0,0,0,15" Background="#FFFFFF"/>
 
                             <TextBlock Text="启动动画停留时间" Style="{StaticResource FieldLabel}"/>
                             <Grid Margin="0,0,0,15">
@@ -93,11 +121,14 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <Slider x:Name="SplashDurationSlider" Grid.Column="0" Minimum="0" Maximum="6"
-                                        TickFrequency="0.5" IsSnapToTickEnabled="True" Value="2.5"
-                                        VerticalAlignment="Center" Margin="0,0,10,0">
-
-                                    <!-- 【核心修复】彻底重写滑动条模板，强迫它变圆 -->
+                                <Slider Grid.Column="0"
+                                        Minimum="0"
+                                        Maximum="6"
+                                        TickFrequency="0.5"
+                                        IsSnapToTickEnabled="True"
+                                        Value="{Binding SplashDuration, Mode=TwoWay}"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,10,0">
                                     <Slider.Template>
                                         <ControlTemplate TargetType="Slider">
                                             <Grid>
@@ -106,17 +137,12 @@
                                                     <RowDefinition Height="Auto" MinHeight="{TemplateBinding MinHeight}"/>
                                                     <RowDefinition Height="Auto"/>
                                                 </Grid.RowDefinitions>
-
-                                                <!-- 底部的灰色轨道 -->
                                                 <Border Grid.Row="1" Height="4" CornerRadius="2" Background="#E2E8F0" VerticalAlignment="Center"/>
-
-                                                <!-- 核心：滑块轨道 -->
                                                 <Track x:Name="PART_Track" Grid.Row="1">
                                                     <Track.Thumb>
                                                         <Thumb>
                                                             <Thumb.Template>
                                                                 <ControlTemplate TargetType="Thumb">
-                                                                    <!-- Mac 胶囊：纯白圆点，无边框，极弱阴影 -->
                                                                     <Ellipse Width="16" Height="16" Fill="#FFFFFF">
                                                                         <Ellipse.Effect>
                                                                             <DropShadowEffect Color="#000000" BlurRadius="4" ShadowDepth="1" Opacity="0.2"/>
@@ -131,77 +157,100 @@
                                         </ControlTemplate>
                                     </Slider.Template>
                                 </Slider>
-                                <TextBlock x:Name="SplashDurationText" Grid.Column="1" Text="2.5 秒"
-                                           FontWeight="Bold" VerticalAlignment="Center" Width="40"/>
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding SplashDurationText}"
+                                           FontWeight="Bold"
+                                           VerticalAlignment="Center"
+                                           Width="40"/>
                             </Grid>
                         </StackPanel>
 
-                        <!-- 右边 -->
                         <StackPanel Grid.Column="1" Margin="15,0,0,0">
                             <TextBlock Text="进度条主题色" Style="{StaticResource FieldLabel}"/>
-                            <ComboBox x:Name="SplashColorCombo" Margin="0,0,0,25">
-                                <ComboBoxItem Content="经典蓝" Tag="#3B82F6" IsSelected="True"/>
+                            <ComboBox SelectedValue="{Binding SplashColor, Mode=TwoWay}"
+                                      SelectedValuePath="Tag"
+                                      Margin="0,0,0,25">
+                                <ComboBoxItem Content="经典蓝" Tag="#3B82F6"/>
                                 <ComboBoxItem Content="深邃紫" Tag="#8B5CF6"/>
                                 <ComboBoxItem Content="极光绿" Tag="#10B981"/>
                                 <ComboBoxItem Content="玫瑰红" Tag="#EC4899"/>
                             </ComboBox>
-
-                            <Button x:Name="SaveSplashBtn" Content="💾 保存动画设置" Style="{StaticResource PrimaryButton}"
-                                    HorizontalAlignment="Left" Padding="20,10" Background="#2563EB"/>
+                            <Button Content="💾 保存动画设置"
+                                    Command="{Binding SaveSplashCommand}"
+                                    Style="{StaticResource PrimaryButton}"
+                                    HorizontalAlignment="Left"
+                                    Padding="20,10"
+                                    Background="#2563EB"/>
                         </StackPanel>
                     </Grid>
                 </StackPanel>
             </Border>
-                        <!-- ================= 分组 3：账号与认证 ================= -->
+
+            <!-- 分组 3：账号 -->
             <Border Background="#F8FAFC" CornerRadius="12" Padding="25" Margin="0,0,0,20" BorderBrush="#E2E8F0" BorderThickness="1">
                 <StackPanel>
                     <TextBlock Text="🔐 账号与认证" FontSize="18" FontWeight="Bold" Foreground="#1E293B" Margin="0,0,0,20"/>
-                    
                     <TextBlock Text="微软正版登录 (Client ID)" Style="{StaticResource FieldLabel}"/>
-                    <TextBlock Text="为了符合 Mojang 规范，正版登录需自行在 Azure 申请 Client ID。留空则仅支持离线模式。" 
+                    <TextBlock Text="为了符合 Mojang 规范，正版登录需自行在 Azure 申请 Client ID。留空则仅支持离线模式。"
                                Foreground="#94A3B8" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
-                    
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="ClientIdBox" Grid.Column="0" Background="#FFFFFF" VerticalContentAlignment="Center"/>
-                        <Button x:Name="SaveClientIdBtn" Grid.Column="1" Content="💾 保存 ID" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Padding="15,5"/>
+                        <TextBox Grid.Column="0"
+                                 Text="{Binding CustomClientId, Mode=TwoWay}"
+                                 Background="#FFFFFF"
+                                 VerticalContentAlignment="Center"/>
+                        <Button Grid.Column="1"
+                                Content="💾 保存 ID"
+                                Command="{Binding SaveClientIdCommand}"
+                                Style="{StaticResource SecondaryButton}"
+                                Margin="10,0,0,0"
+                                Padding="15,5"/>
                     </Grid>
                 </StackPanel>
             </Border>
-                        <!-- ================= 分组 3：游戏运行参数 ================= -->
+
+            <!-- 分组 4：游戏运行参数 -->
             <Border Background="#F8FAFC" CornerRadius="12" Padding="25" Margin="0,0,0,20" BorderBrush="#E2E8F0" BorderThickness="1">
                 <StackPanel>
                     <TextBlock Text="⚙️ 游戏运行参数" FontSize="18" FontWeight="Bold" Foreground="#1E293B" Margin="0,0,0,20"/>
-
-                    <!-- 内存 -->
-            <TextBlock Text="最大内存 (GB)" Style="{StaticResource FieldLabel}" Margin="0,15,0,5"/>
-            <StackPanel Orientation="Horizontal">
-                <TextBox x:Name="MemoryBox" Width="150" 
-                         Text="{Binding Memory, UpdateSourceTrigger=LostFocus}" 
-                         VerticalContentAlignment="Center"/>
-                <Button Content="⚡ 智能分配" Style="{StaticResource SecondaryButton}" 
-                        Click="AutoAllocateMemoryBtn_Click" Margin="10,0,0,0" Padding="10,5,10,5"/>
-                <!-- 新增：内存优化按钮 -->
-                <Button Content="🚀 内存优化" Style="{StaticResource PrimaryButton}" 
-                        Click="OptimizeMemoryBtn_Click" Margin="10,0,0,0" Padding="10,5,10,5" 
-                        Background="#10B981" BorderThickness="0"/>
-            </StackPanel>
-                    <!-- JVM 参数 -->
+                    <TextBlock Text="最大内存 (GB)" Style="{StaticResource FieldLabel}" Margin="0,15,0,5"/>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBox Width="150"
+                                 Text="{Binding Memory, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                 VerticalContentAlignment="Center"/>
+                        <Button Content="⚡ 智能分配"
+                                Command="{Binding AutoAllocateMemoryCommand}"
+                                Style="{StaticResource SecondaryButton}"
+                                Margin="10,0,0,0"
+                                Padding="10,5,10,5"/>
+                        <Button Content="🚀 内存优化"
+                                Command="{Binding OptimizeMemoryCommand}"
+                                Style="{StaticResource PrimaryButton}"
+                                Margin="10,0,0,0"
+                                Padding="10,5,10,5"
+                                Background="#10B981"
+                                BorderThickness="0"/>
+                    </StackPanel>
                     <TextBlock Text="自定义 JVM 参数 (可选)" Style="{StaticResource FieldLabel}"/>
                     <TextBlock Text="例如：-XX:+UseG1GC -XX:+ParallelRefProcEnabled"
                                Foreground="#94A3B8" FontSize="12" Margin="0,0,0,8"/>
-                    <TextBox x:Name="JvmBox" Background="#FFFFFF" Margin="0,0,0,20"
+                    <TextBox Text="{Binding CustomJvm, Mode=TwoWay}"
+                             Background="#FFFFFF"
+                             Margin="0,0,0,20"
                              ToolTip="高级玩家可在此填入额外的 JVM 调优参数"/>
-                    
-                    <Button x:Name="SaveGameSettingsBtn" Content="💾 保存运行参数" Style="{StaticResource PrimaryButton}"
-                            HorizontalAlignment="Left" Padding="20,10" Background="#2563EB"/>
+                    <Button Content="💾 保存运行参数"
+                            Command="{Binding SaveGameSettingsCommand}"
+                            Style="{StaticResource PrimaryButton}"
+                            HorizontalAlignment="Left"
+                            Padding="20,10"
+                            Background="#2563EB"/>
                 </StackPanel>
             </Border>
 
-            <!-- ================= 分组 4：启动器设置 ================= -->
+            <!-- 分组 5：启动器设置 -->
             <Border Background="#F8FAFC" CornerRadius="12" Padding="25" Margin="0,0,0,20" BorderBrush="#E2E8F0" BorderThickness="1">
                 <StackPanel>
                     <TextBlock Text="🛠️ 启动器设置" FontSize="18" FontWeight="Bold" Foreground="#1E293B" Margin="0,0,0,20"/>
@@ -209,29 +258,50 @@
                     <TextBlock Text="EasyTier 联机核心" Style="{StaticResource FieldLabel}"/>
                     <TextBlock Text="用于 P2P 虚拟局域网联机，无需公网 IP。下载后自动解压到程序目录的 EasyTier 文件夹。"
                                Foreground="#94A3B8" FontSize="12" Margin="0,0,0,10" TextWrapping="Wrap"/>
-
                     <StackPanel Orientation="Horizontal">
-                        <Button x:Name="InstallEasyTierBtn" Content="📥 一键安装 EasyTier"
+                        <Button Content="{Binding EasyTierButtonText}"
+                                Command="{Binding InstallEasyTierCommand}"
+                                IsEnabled="{Binding IsEasyTierButtonEnabled}"
+                                Background="{Binding EasyTierButtonBackground}"
                                 Style="{StaticResource PrimaryButton}"
-                                Padding="15,8" Background="#8B5CF6" BorderThickness="0"/>
-                        <ProgressBar x:Name="InstallProgressBar" Width="150" Height="8" Margin="15,0,0,0"
-                                     Minimum="0" Maximum="100" VerticalAlignment="Center"
-                                     Visibility="Collapsed"/>
-                        <TextBlock x:Name="InstallStatusText" Foreground="#3B82F6" FontSize="13"
-                                   VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="380"/>
+                                Padding="15,8"
+                                BorderThickness="0"/>
+                        <ProgressBar Width="150"
+                                     Height="8"
+                                     Margin="15,0,0,0"
+                                     Minimum="0"
+                                     Maximum="100"
+                                     Value="{Binding InstallProgress}"
+                                     Visibility="{Binding InstallProgressVisibility}"
+                                     VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding InstallStatusText}"
+                                   Foreground="{Binding InstallStatusForeground}"
+                                   FontSize="13"
+                                   VerticalAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   MaxWidth="380"/>
                     </StackPanel>
 
-                    <!-- 检查更新 -->
                     <TextBlock Text="启动器更新" Style="{StaticResource FieldLabel}" Margin="0,15,0,5"/>
                     <TextBlock Text="从 Gitee Release 检查新版本，确认后自动下载替换并重启。"
                                Foreground="#94A3B8" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                     <StackPanel Orientation="Horizontal">
-                        <Button x:Name="CheckUpdateBtn" Content="🔄 检查更新"
+                        <Button Content="{Binding CheckUpdateButtonText}"
+                                Command="{Binding CheckUpdateCommand}"
+                                IsEnabled="{Binding IsCheckUpdateEnabled}"
                                 Style="{StaticResource SecondaryButton}"
-                                Padding="15,8" Background="#F2F2F7" Foreground="#475569"
-                                BorderBrush="#E2E8F0" BorderThickness="1"/>
-                        <TextBlock x:Name="UpdateStatusText" Foreground="#64748B" FontSize="13"
-                                   VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" MaxWidth="380"/>
+                                Padding="15,8"
+                                Background="#F2F2F7"
+                                Foreground="#475569"
+                                BorderBrush="#E2E8F0"
+                                BorderThickness="1"/>
+                        <TextBlock Text="{Binding UpdateStatusText}"
+                                   Foreground="{Binding UpdateStatusForeground}"
+                                   FontSize="13"
+                                   VerticalAlignment="Center"
+                                   Margin="12,0,0,0"
+                                   TextWrapping="Wrap"
+                                   MaxWidth="380"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
