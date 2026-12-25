@@ -5,7 +5,7 @@ using WpfJavaLauncher.ViewModels;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.Win32;
-
+using WpfJavaLauncher.Services;
 namespace WpfJavaLauncher.Views
 {
         /// <summary>
@@ -307,7 +307,7 @@ namespace WpfJavaLauncher.Views
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"换肤失败：{ex.Message}");
+                    MessageBox.Show($"换肤失败：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
         }
@@ -322,7 +322,7 @@ namespace WpfJavaLauncher.Views
                 if (string.IsNullOrEmpty(currentVersion)) currentVersion = _ctx.Settings.LastVersion;
                 if (string.IsNullOrEmpty(currentVersion)) currentVersion = "1.20.1";
 
-                var tempVm = new LaunchViewModel(_ctx);
+                var tempVm =new LaunchViewModel(_ctx, new DialogService());
                 
                 // 【核心修复】接收元组返回值
                 var result = tempVm.GetSmartMemoryRecommendation(currentVersion);
@@ -363,7 +363,7 @@ namespace WpfJavaLauncher.Views
                 string currentVersion = _ctx.CurrentVersion;
                 if (string.IsNullOrEmpty(currentVersion)) currentVersion = _ctx.Settings.LastVersion ?? "1.20.1";
 
-                var tempVm = new LaunchViewModel(_ctx);
+                var tempVm = new LaunchViewModel(_ctx, new DialogService());
                 var result = tempVm.GetSmartMemoryRecommendation(currentVersion);
 
                 if (result.IsSuccess)

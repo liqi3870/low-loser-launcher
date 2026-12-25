@@ -1,4 +1,4 @@
-<Window x:Class="WpfJavaLauncher.SplashWindow"
+<Window x:Class="WpfJavaLauncher.Views.SplashWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="LLL 启动器"
@@ -32,12 +32,28 @@
 
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                 <!-- 动态 Logo -->
-                <TextBlock x:Name="MainTitleText" Text="LLL 启动器" FontSize="32" FontWeight="Bold" Foreground="#1E3A5F" HorizontalAlignment="Center"/>
+                <TextBlock x:Name="MainTitleText"
+                           Text="{Binding Title}"
+                           FontSize="32"
+                           FontWeight="Bold"
+                           Foreground="#1E3A5F"
+                           HorizontalAlignment="Center"/>
 
-                <TextBlock x:Name="SubTitleText" Text="正在准备您的游戏环境..." FontSize="14" Foreground="#60A5FA" Margin="0,10,0,30" HorizontalAlignment="Center"/>
+                <TextBlock x:Name="SubTitleText"
+                           Text="{Binding SubTitle}"
+                           FontSize="14"
+                           Foreground="#60A5FA"
+                           Margin="0,10,0,30"
+                           HorizontalAlignment="Center"/>
 
-                <!-- 无尽头进度条 -->
-                <ProgressBar x:Name="SplashProgress" IsIndeterminate="True" Width="250" Height="6" Background="#BBD4FA" Foreground="#3B82F6" BorderThickness="0"/>
+                <!-- 进度条 -->
+                <ProgressBar x:Name="SplashProgress"
+                             IsIndeterminate="True"
+                             Width="250"
+                             Height="6"
+                             Background="#BBD4FA"
+                             Foreground="{Binding ProgressBrush}"
+                             BorderThickness="0"/>
             </StackPanel>
         </Border>
     </Grid>

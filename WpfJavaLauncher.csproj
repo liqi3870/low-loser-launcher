@@ -25,6 +25,8 @@
     <PackageReference Include="CmlLib.Core.Installer.NeoForge" Version="4.0.1">
       <Aliases>NeoForgeLib</Aliases>
     </PackageReference>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
     <PackageReference Include="XboxAuthNet.Game.Msal" Version="0.2.0" />
   </ItemGroup>
 

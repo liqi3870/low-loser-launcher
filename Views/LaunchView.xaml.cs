@@ -3,7 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using WpfJavaLauncher.ViewModels;
-
+using WpfJavaLauncher.Services;
 namespace WpfJavaLauncher.Views
 {
     /// <summary>
@@ -17,7 +17,7 @@ namespace WpfJavaLauncher.Views
         public LaunchView(LauncherContext ctx)
         {
             InitializeComponent();
-            DataContext = new LaunchViewModel(ctx);
+            DataContext = new LaunchViewModel(ctx, new DialogService());
         }
 
         /// <summary>日志写入桥：供 LauncherContext.LogCallback 路由到 ViewModel 日志属性。</summary>

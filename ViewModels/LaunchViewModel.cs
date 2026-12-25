@@ -13,7 +13,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using WpfJavaLauncher;
-
+using WpfJavaLauncher.Services;
 namespace WpfJavaLauncher.ViewModels
 {
     /// <summary>
@@ -39,6 +39,8 @@ namespace WpfJavaLauncher.ViewModels
             public ulong ullAvailVirtual;
             public ulong ullAvailExtendedVirtual;
 
+
+
             public MEMORYSTATUSEX()
             {
                 this.dwLength = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(MEMORYSTATUSEX));
@@ -51,6 +53,7 @@ namespace WpfJavaLauncher.ViewModels
         // ==========================================
 
         private readonly LauncherContext _ctx;
+        private readonly IDialogService _dialogService;
 
         private readonly string _settingsPath;
         private readonly string _minecraftDir;
@@ -58,9 +61,10 @@ namespace WpfJavaLauncher.ViewModels
         private bool _isLogCollapsed;
         private readonly StringBuilder _logBuilder = new();
 
-        public LaunchViewModel(LauncherContext ctx)
+        public LaunchViewModel(LauncherContext ctx, IDialogService dialogService)
         {
             _ctx = ctx;
+            _dialogService = dialogService;
             _settingsPath = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, "setting", "settings.json");
             Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
             _minecraftDir = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
@@ -478,7 +482,7 @@ namespace WpfJavaLauncher.ViewModels
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"复制失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                _dialogService.ShowError($"复制失败: {ex.Message}", "错误");
             }
         }
 
