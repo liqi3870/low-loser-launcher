@@ -21,7 +21,11 @@
 
         <!-- 列表展示区 -->
         <Border Background="White" CornerRadius="8" BorderBrush="#E2E8F0" BorderThickness="1" Height="400" Margin="0,0,0,15">
-            <ListBox x:Name="VersionListBox" BorderThickness="0" Padding="5">
+            <ListBox x:Name="VersionListBox"
+                     ItemsSource="{Binding Versions}"
+                     SelectedItem="{Binding SelectedVersion, Mode=TwoWay}"
+                     BorderThickness="0"
+                     Padding="5">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2">
@@ -48,13 +52,11 @@
 
         <!-- 操作按钮区 -->
         <WrapPanel>
-            <!-- 定义统一的圆角样式 -->
             <WrapPanel.Resources>
                 <Style TargetType="Button">
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="Button">
-                                <!-- 圆角按钮 -->
                                 <Border x:Name="bd" Background="{TemplateBinding Background}"
                                         BorderBrush="{TemplateBinding BorderBrush}"
                                         BorderThickness="{TemplateBinding BorderThickness}"
@@ -71,7 +73,6 @@
                                     </Trigger>
                                     <Trigger Property="IsPressed" Value="True">
                                         <Setter TargetName="bd" Property="Opacity" Value="0.6"/>
-                                        <!-- 按下缩到 96%，松手弹回 -->
                                         <Setter TargetName="bd" Property="RenderTransform">
                                             <Setter.Value>
                                                 <ScaleTransform ScaleX="0.96" ScaleY="0.96"/>
@@ -87,16 +88,49 @@
                 </Style>
             </WrapPanel.Resources>
 
-            <Button x:Name="RefreshBtn" Content="刷新列表" Margin="0,0,10,0" Padding="15,8"
-                    Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1"/>
-            <Button x:Name="ManageModsBtn" Content="🧩 管理 Mod" Margin="0,0,10,0" Padding="15,8"
-                    Background="#E0F2FE" Foreground="#0284C7" BorderBrush="#BAE6FD"/>
-            <Button x:Name="ImportModBtn" Content="📥 导入本地 Mod" Margin="0,0,10,0" Padding="15,8"
-                    Background="#DCFCE7" Foreground="#166534" BorderBrush="#BBF7D0"/>
-            <Button x:Name="RenameBtn" Content="✏ 重命名" Margin="0,0,10,0" Padding="15,8"
-                    Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1"/>
-            <Button x:Name="DeleteBtn" Content="🗑 删除版本" Padding="15,8"
-                    Background="#FEF2F2" Foreground="#DC2626" BorderBrush="#FCA5A5"/>
+            <Button x:Name="RefreshBtn"
+                    Content="刷新列表"
+                    Command="{Binding RefreshListCommand}"
+                    Margin="0,0,10,0"
+                    Padding="15,8"
+                    Background="#F1F5F9"
+                    Foreground="#475569"
+                    BorderBrush="#CBD5E1"/>
+
+            <Button x:Name="ManageModsBtn"
+                    Content="🧩 管理 Mod"
+                    Click="ManageModsBtn_Click"
+                    Margin="0,0,10,0"
+                    Padding="15,8"
+                    Background="#E0F2FE"
+                    Foreground="#0284C7"
+                    BorderBrush="#BAE6FD"/>
+
+            <Button x:Name="ImportModBtn"
+                    Content="📥 导入本地 Mod"
+                    Command="{Binding ImportModCommand}"
+                    Margin="0,0,10,0"
+                    Padding="15,8"
+                    Background="#DCFCE7"
+                    Foreground="#166534"
+                    BorderBrush="#BBF7D0"/>
+
+            <Button x:Name="RenameBtn"
+                    Content="✏ 重命名"
+                    Command="{Binding RenameCommand}"
+                    Margin="0,0,10,0"
+                    Padding="15,8"
+                    Background="#F1F5F9"
+                    Foreground="#475569"
+                    BorderBrush="#CBD5E1"/>
+
+            <Button x:Name="DeleteBtn"
+                    Content="🗑 删除版本"
+                    Command="{Binding DeleteCommand}"
+                    Padding="15,8"
+                    Background="#FEF2F2"
+                    Foreground="#DC2626"
+                    BorderBrush="#FCA5A5"/>
         </WrapPanel>
         </StackPanel>
     </ScrollViewer>
