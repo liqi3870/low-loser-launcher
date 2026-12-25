@@ -134,8 +134,28 @@
                 <TextBlock x:Name="StatusText" Foreground="#64748B" TextWrapping="Wrap" VerticalAlignment="Center"/>
                 <Button x:Name="CancelAllBtn" Content="🛑 全部取消下载"
                         HorizontalAlignment="Right" VerticalAlignment="Center"
-                        Background="#DC2626" Foreground="White" Padding="15,5" FontSize="12"
-                        BorderThickness="0" Cursor="Hand" Visibility="Collapsed"/>
+                        Background="#DC2626" Foreground="White" Padding="15,6" FontSize="12"
+                        BorderThickness="0" Cursor="Hand" Visibility="Collapsed">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="bd" Property="Opacity" Value="0.85"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="bd" Property="Opacity" Value="0.7"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="bd" Property="Opacity" Value="0.5"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
             </Grid>
 
             <!-- 结果列表 -->

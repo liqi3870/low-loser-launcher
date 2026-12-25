@@ -69,7 +69,11 @@ namespace WpfJavaLauncher.Views
 
         // 【核心新增】图片内存缓存池，Key 是图片 URL，Value 是加载好的位图
         private readonly Dictionary<string, BitmapImage> _imageCache = new();
-        
+        // 资源中心专用 HttpClient，避免全局 10 秒超时导致获取 Mod 版本失败
+        private static readonly HttpClient _resourceHttpClient = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(30)
+        };
         public ResourceCenterView(LauncherContext ctx)
         {
             _ctx = ctx;
@@ -313,7 +317,7 @@ namespace WpfJavaLauncher.Views
                 if (!string.IsNullOrEmpty(apiVersion))
                 {
                     // 优先用正则提取纯版本号（1.21.11 / 1.20.1 / 1.16.5 等）
-                    var match = System.Text.RegularExpressions.Regex.Match(apiVersion, @"\d+\.\d+(?:\.\d+)?");
+                    var match = System.Text.RegularExpressions.Regex.Match(apiVersion, @"1\.\d+(?:\.\d+)?");
                     if (match.Success)
                     {
                         apiVersion = match.Value;
@@ -327,7 +331,8 @@ namespace WpfJavaLauncher.Views
     facetsList.Add($"[\"versions:{apiVersion}\"]");
 }
 
-if (_currentType == "mod") facetsList.Add($"[\"categories:{_currentLoader}\"]");
+                if (_currentType == "mod" && !string.IsNullOrEmpty(_currentLoader))
+                    facetsList.Add($"[\"categories:{_currentLoader}\"]");
                 string facetsParam = Uri.EscapeDataString($"[{string.Join(",", facetsList)}]");
 
                 string sort = (SortCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "relevance";
@@ -438,7 +443,10 @@ if (_currentType == "mod") facetsList.Add($"[\"categories:{_currentLoader}\"]");
             catch (Exception ex)
             {
                 // 就算网络断了也不会闪退
-                MacMessageBox.Show($"搜索出错：{ex.Message}", "网络异常", MessageBoxButton.OK, MessageBoxImage.Warning);
+                string msg = ex is HttpRequestException hre && hre.StatusCode == System.Net.HttpStatusCode.BadRequest
+                    ? "筛选条件不合法，请检查游戏版本或加载器设置。"
+                    : "网络请求失败，请稍后重试。";
+                MacMessageBox.Show(msg, "网络异常", MessageBoxButton.OK, MessageBoxImage.Warning);
                 PageInfoText.Text = $"第 {_currentPage + 1} 页";
                 PrevPageBtn.IsEnabled = _currentPage > 0;
                 NextPageBtn.IsEnabled = true;
@@ -507,7 +515,11 @@ if (_currentType == "mod") facetsList.Add($"[\"categories:{_currentLoader}\"]");
                 "newest" => "3",
                 _ => null
             };
-            if (sortField != null) query.Add($"sortField={sortField}&sortOrder=desc");
+            if (sortField != null)
+            {
+                query.Add($"sortField={sortField}");
+                query.Add("sortOrder=desc");
+            }
 
             string url = $"https://mod.mcimirror.top/curseforge/v1/mods/search?{string.Join("&", query)}";
 
@@ -615,14 +627,15 @@ if (_currentType == "mod") facetsList.Add($"[\"categories:{_currentLoader}\"]");
             {
                 // 1. 获取该资源的所有版本（不传 game_versions，让玩家自己选兼容版本）
                 string url = $"https://api.modrinth.com/v2/project/{selectedMod.project_id}/version";
-                var request = new HttpRequestMessage(HttpMethod.Get, url);
+
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
                 request.Headers.Add("User-Agent", "LLL_Launcher/1.0");
 
-                var response = await _ctx.HttpClient.SendAsync(request);
-                response.EnsureSuccessStatusCode();
+                using var versionResponse = await _resourceHttpClient.SendAsync(request);
+                versionResponse.EnsureSuccessStatusCode();
 
-                string json = await response.Content.ReadAsStringAsync();
-                var allVersions = JsonSerializer.Deserialize<List<ModrinthVersion>>(json,
+                string versionJson = await versionResponse.Content.ReadAsStringAsync();
+                var allVersions = JsonSerializer.Deserialize<List<ModrinthVersion>>(versionJson,
                     new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
 
                 if (allVersions == null || allVersions.Count == 0)
@@ -705,7 +718,7 @@ if (_currentType == "mod") facetsList.Add($"[\"categories:{_currentLoader}\"]");
                                         string projectUrl = $"https://api.modrinth.com/v2/project/{dep.project_id}";
                                         var pReq = new HttpRequestMessage(HttpMethod.Get, projectUrl);
                                         pReq.Headers.Add("User-Agent", "LLL_Launcher/1.0");
-                                        var pRes = await _ctx.HttpClient.SendAsync(pReq, token);
+                                        var pRes = await _resourceHttpClient.SendAsync(pReq, token);
                                         if (!pRes.IsSuccessStatusCode) continue;
 
                                         var pJson = await pRes.Content.ReadAsStringAsync(token);
@@ -717,7 +730,7 @@ if (_currentType == "mod") facetsList.Add($"[\"categories:{_currentLoader}\"]");
                                         string versionsUrl = $"https://api.modrinth.com/v2/project/{dep.project_id}/version";
                                         var vReq = new HttpRequestMessage(HttpMethod.Get, versionsUrl);
                                         vReq.Headers.Add("User-Agent", "LLL_Launcher/1.0");
-                                        var vRes = await _ctx.HttpClient.SendAsync(vReq, token);
+                                        var vRes = await _resourceHttpClient.SendAsync(vReq, token);
                                         if (!vRes.IsSuccessStatusCode) continue;
 
                                         var vJson = await vRes.Content.ReadAsStringAsync(token);
