@@ -19,15 +19,16 @@
         <Border Background="#F8FAFC" CornerRadius="12" BorderBrush="#E2E8F0" BorderThickness="1"
                 Padding="40" Margin="0,0,0,20" Height="300">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                <TextBlock x:Name="FortuneTitleText" Text="?" FontSize="48" FontWeight="Bold"
-                           Foreground="#2563EB" HorizontalAlignment="Center" Margin="0,0,0,20"/>
-                <TextBlock x:Name="FortuneDescText" Text="点击下方按钮，测测今日运势" FontSize="16"
+                <TextBlock Text="{Binding FortuneTitleText}" FontSize="48" FontWeight="Bold"
+                           Foreground="{Binding FortuneTitleForeground}" HorizontalAlignment="Center" Margin="0,0,0,20"/>
+                <TextBlock Text="{Binding FortuneDescText}" FontSize="16"
                            Foreground="#475569" HorizontalAlignment="Center" TextWrapping="Wrap" MaxWidth="500" TextAlignment="Center"/>
             </StackPanel>
         </Border>
 
         <!-- 抽签按钮 -->
-        <Button x:Name="DrawBtn" Content="🔮 抽签测运" Style="{StaticResource PrimaryButton}"
+        <Button Content="🔮 抽签测运" Command="{Binding DrawFortuneCommand}"
+                Style="{StaticResource PrimaryButton}"
                 HorizontalAlignment="Center" Padding="40,15" FontSize="18" Background="#8B5CF6" Cursor="Hand"/>
 
         <TextBlock Text="* 本功能纯属娱乐，抽到大凶请不要砸电脑。"
@@ -42,17 +43,19 @@
         <Border Background="#F8FAFC" CornerRadius="12" BorderBrush="#E2E8F0" BorderThickness="1"
                 Padding="30" Margin="0,0,0,15">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                <TextBlock x:Name="RpScoreText" Text="?" FontSize="48" FontWeight="Bold"
-                           Foreground="#10B981" HorizontalAlignment="Center" Margin="0,0,0,10"/>
-                <TextBlock x:Name="RpDescText" Text="点击下方按钮，测试你的今日欧气" FontSize="14"
+                <TextBlock Text="{Binding RpScoreText}" FontSize="48" FontWeight="Bold"
+                           Foreground="{Binding RpScoreForeground}" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                <TextBlock Text="{Binding RpDescText}" FontSize="14"
                            Foreground="#64748B" HorizontalAlignment="Center"/>
-                <ProgressBar x:Name="RpProgress" Height="8" Minimum="0" Maximum="100" Value="0"
+                <ProgressBar Height="8" Minimum="0" Maximum="100" Value="{Binding RpProgress}"
                              Foreground="#10B981" Margin="0,15,0,0" Width="300"/>
             </StackPanel>
         </Border>
 
         <!-- 测人品按钮 -->
-        <Button x:Name="TestRpBtn" Content="🎲 测试人品" Style="{StaticResource PrimaryButton}"
+        <Button Content="🎲 测试人品" Command="{Binding TestRpCommand}"
+                IsEnabled="{Binding IsTestRpEnabled}"
+                Style="{StaticResource PrimaryButton}"
                 HorizontalAlignment="Center" Padding="40,15" FontSize="18" Background="#10B981" Cursor="Hand"/>
     </StackPanel>
 </UserControl>

@@ -7,7 +7,7 @@
                 <ResourceDictionary Source="/Themes/Resources.xaml"/>
             </ResourceDictionary.MergedDictionaries>
 
-            <!-- 分段控件（房主 / 加入）：胶囊底 + 选中蓝底白字 + 按压缩放 -->
+            <!-- 分段控件 -->
             <Style x:Key="SegmentRadio" TargetType="RadioButton">
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="FontSize" Value="14"/>
@@ -45,14 +45,12 @@
                 </Setter>
             </Style>
 
-            <!-- 小型信息标签 -->
             <Style x:Key="HintText" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="11"/>
                 <Setter Property="Foreground" Value="#94A3B8"/>
                 <Setter Property="TextWrapping" Value="Wrap"/>
             </Style>
 
-            <!-- 联机页的次要按钮 -->
             <Style x:Key="LinkButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
                 <Setter Property="Height" Value="36"/>
                 <Setter Property="MinWidth" Value="90"/>
@@ -71,52 +69,89 @@
         <StackPanel Orientation="Vertical" Margin="0,0,15,0">
             <TextBlock Text="实用工具" Style="{StaticResource PageTitle}"/>
 
-            <!-- ==================== 卡片 1：EasyTier 邀请码联机 ==================== -->
+            <!-- 卡片 1：EasyTier 邀请码联机 -->
             <Border Style="{StaticResource CardStyle}" Margin="0,0,0,25">
                 <StackPanel>
                     <TextBlock Text="🌐 一键联机 (邀请码)" FontSize="18" FontWeight="Bold" Foreground="#1E293B"/>
                     <TextBlock Text="无需公网 IP，无视 NAT。基于 EasyTier 虚拟局域网，实现和同学像局域网一样联机。"
                                Foreground="#64748B" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,18"/>
 
-                    <!-- 邀请码输入框 -->
                     <TextBlock Text="联机邀请码" Style="{StaticResource FieldLabel}"/>
                     <Grid Margin="0,0,0,15">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="InviteCodeBox" Grid.Column="0" FontSize="14" FontFamily="Consolas" 
-                                 Text="XXXX-XXXX"
-                                 VerticalContentAlignment="Center" Background="#F8FAFC"/>
-                        <Button x:Name="CopyCodeBtn" Grid.Column="1" Content="📋 复制" 
-                                Style="{StaticResource LinkButton}" Margin="10,0,0,0" 
-                                IsEnabled="False"/>
+                        <TextBox x:Name="InviteCodeBox"
+                                 Grid.Column="0"
+                                 Text="{Binding InviteCode, Mode=TwoWay}"
+                                 FontSize="14"
+                                 FontFamily="Consolas"
+                                 VerticalContentAlignment="Center"
+                                 Background="#F8FAFC"/>
+                        <Button x:Name="CopyCodeBtn"
+                                Grid.Column="1"
+                                Content="📋 复制"
+                                Command="{Binding CopyCodeCommand}"
+                                IsEnabled="{Binding IsCopyCodeEnabled}"
+                                Style="{StaticResource LinkButton}"
+                                Margin="10,0,0,0"/>
                     </Grid>
 
-                    <!-- 操作按钮 -->
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,20">
-                        <Button x:Name="CreateRoomBtn" Content="🏠 创建联机房间" Style="{StaticResource PrimaryButton}"
-                                Padding="20,10" FontSize="14" Background="#10B981" BorderThickness="0"/>
-                        <Button x:Name="JoinRoomBtn" Content="🚪 加入联机房间" Style="{StaticResource PrimaryButton}"
-                                Margin="10,0,0,0" Padding="20,10" FontSize="14" Background="#3B82F6" BorderThickness="0"/>
-                        <Button x:Name="StopRoomBtn" Content="⏹ 断开联机" Style="{StaticResource LinkButton}"
-                                Margin="10,0,0,0" IsEnabled="False"
-                                Background="#FEF2F2" Foreground="#DC2626" BorderBrush="#FCA5A5" BorderThickness="1"/>
+                        <Button x:Name="CreateRoomBtn"
+                                Content="🏠 创建联机房间"
+                                Command="{Binding CreateRoomCommand}"
+                                IsEnabled="{Binding IsCreateRoomEnabled}"
+                                Style="{StaticResource PrimaryButton}"
+                                Padding="20,10"
+                                FontSize="14"
+                                Background="#10B981"
+                                BorderThickness="0"/>
+                        <Button x:Name="JoinRoomBtn"
+                                Content="🚪 加入联机房间"
+                                Command="{Binding JoinRoomCommand}"
+                                IsEnabled="{Binding IsJoinRoomEnabled}"
+                                Style="{StaticResource PrimaryButton}"
+                                Margin="10,0,0,0"
+                                Padding="20,10"
+                                FontSize="14"
+                                Background="#3B82F6"
+                                BorderThickness="0"/>
+                        <Button x:Name="StopRoomBtn"
+                                Content="⏹ 断开联机"
+                                Command="{Binding StopRoomCommand}"
+                                IsEnabled="{Binding IsStopRoomEnabled}"
+                                Style="{StaticResource LinkButton}"
+                                Margin="10,0,0,0"
+                                Background="#FEF2F2"
+                                Foreground="#DC2626"
+                                BorderBrush="#FCA5A5"
+                                BorderThickness="1"/>
                     </StackPanel>
 
-                    <!-- 状态面板 -->
                     <Border Background="#F8FAFC" CornerRadius="10" Padding="14,12" Margin="0,10,0,0"
                             BorderBrush="#E2E8F0" BorderThickness="1">
                         <StackPanel>
-                            <TextBlock x:Name="LinkStatusText" Text="等待操作…" FontSize="12.5" Foreground="#475569"
-                                       FontFamily="Consolas" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="GameIpText" Text="" FontSize="14" FontWeight="Bold" Foreground="#2563EB" Margin="0,10,0,0" Visibility="Collapsed"/>
+                            <TextBlock x:Name="LinkStatusText"
+                                       Text="{Binding LinkStatus}"
+                                       FontSize="12.5"
+                                       Foreground="#475569"
+                                       FontFamily="Consolas"
+                                       TextWrapping="Wrap"/>
+                            <TextBlock x:Name="GameIpText"
+                                       Text="{Binding GameIp}"
+                                       Visibility="{Binding GameIpVisibility}"
+                                       FontSize="14"
+                                       FontWeight="Bold"
+                                       Foreground="#2563EB"
+                                       Margin="0,10,0,0"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
             </Border>
 
-            <!-- ==================== 卡片 2：高速下载器 ==================== -->
+            <!-- 卡片 2：高速下载器 -->
             <Border Style="{StaticResource CardStyle}" Margin="0,0,0,25">
                 <StackPanel>
                     <TextBlock Text="⬇️ 多线程高速下载器" FontSize="18" FontWeight="Bold" Foreground="#1E293B"/>
@@ -124,7 +159,10 @@
                                Foreground="#64748B" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,18"/>
 
                     <TextBlock Text="下载链接 (URL)" Style="{StaticResource FieldLabel}"/>
-                    <TextBox x:Name="UrlBox" FontSize="13" Margin="0,0,0,15"
+                    <TextBox x:Name="UrlBox"
+                             Text="{Binding Url, Mode=TwoWay}"
+                             FontSize="13"
+                             Margin="0,0,0,15"
                              ToolTip="请粘贴以 http:// 或 https:// 开头的链接"/>
 
                     <TextBlock Text="保存目录" Style="{StaticResource FieldLabel}"/>
@@ -133,22 +171,56 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="SavePathBox" Grid.Column="0" FontSize="13" IsReadOnly="True" Background="#F1F5F9"/>
-                        <Button x:Name="BrowseBtn" Grid.Column="1" Content="浏览..." Margin="10,0,0,0"
-                                Style="{StaticResource LinkButton}" Height="38"
-                                Background="#F2F2F7" Foreground="#475569" BorderBrush="#E2E8F0" BorderThickness="1"/>
+                        <TextBox x:Name="SavePathBox"
+                                 Grid.Column="0"
+                                 Text="{Binding SavePath, Mode=TwoWay}"
+                                 FontSize="13"
+                                 IsReadOnly="True"
+                                 Background="#F1F5F9"/>
+                        <Button x:Name="BrowseBtn"
+                                Grid.Column="1"
+                                Content="浏览..."
+                                Click="BrowseBtn_Click"
+                                Margin="10,0,0,0"
+                                Style="{StaticResource LinkButton}"
+                                Height="38"
+                                Background="#F2F2F7"
+                                Foreground="#475569"
+                                BorderBrush="#E2E8F0"
+                                BorderThickness="1"/>
                     </Grid>
 
                     <TextBlock Text="下载线程数 (默认 15，极限 32)" Style="{StaticResource FieldLabel}"/>
-                    <TextBox x:Name="ThreadBox" Text="15" Width="100" HorizontalAlignment="Left" FontSize="13" Margin="0,0,0,20"/>
+                    <TextBox x:Name="ThreadBox"
+                             Text="{Binding ThreadCount, Mode=TwoWay}"
+                             Width="100"
+                             HorizontalAlignment="Left"
+                             FontSize="13"
+                             Margin="0,0,0,20"/>
 
-                    <Button x:Name="DownloadBtn" Content="🚀 开始高速下载" Style="{StaticResource PrimaryButton}"
-                            HorizontalAlignment="Left" Padding="30,10" FontSize="15"
-                            Background="{DynamicResource ThemePrimary}" Margin="0,0,0,20"/>
+                    <Button x:Name="DownloadBtn"
+                            Content="{Binding DownloadButtonText}"
+                            Command="{Binding DownloadCommand}"
+                            IsEnabled="{Binding IsNotDownloading}"
+                            Style="{StaticResource PrimaryButton}"
+                            HorizontalAlignment="Left"
+                            Padding="30,10"
+                            FontSize="15"
+                            Background="{DynamicResource ThemePrimary}"
+                            Margin="0,0,0,20"/>
 
-                    <ProgressBar x:Name="DownloadProgress" Height="12" Minimum="0" Maximum="100" Value="0"
-                                 Foreground="#10B981" Margin="0,0,0,10"/>
-                    <TextBlock x:Name="StatusText" Foreground="#64748B" FontSize="14" FontWeight="Bold"/>
+                    <ProgressBar x:Name="DownloadProgress"
+                                 Value="{Binding DownloadProgress}"
+                                 Height="12"
+                                 Minimum="0"
+                                 Maximum="100"
+                                 Foreground="#10B981"
+                                 Margin="0,0,0,10"/>
+                    <TextBlock x:Name="StatusText"
+                               Text="{Binding DownloadStatus}"
+                               Foreground="#64748B"
+                               FontSize="14"
+                               FontWeight="Bold"/>
                 </StackPanel>
             </Border>
         </StackPanel>

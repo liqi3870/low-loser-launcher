@@ -28,11 +28,23 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel>
-                        <TextBlock x:Name="StatsText" Text="加载中..." FontSize="14" Foreground="#475569" LineHeight="24"/>
+                        <TextBlock x:Name="StatsText"
+                                   Text="{Binding StatsText}"
+                                   FontSize="14"
+                                   Foreground="#475569"
+                                   LineHeight="24"/>
                     </StackPanel>
 
-                    <Button x:Name="SignInBtn" Grid.Column="1" Content="📅 每日签到" Style="{StaticResource PrimaryButton}"
-                            VerticalAlignment="Center" Padding="20,10" FontSize="16" Background="#F59E0B"/>
+                    <Button x:Name="SignInBtn"
+                            Grid.Column="1"
+                            Content="{Binding SignInButtonText}"
+                            Command="{Binding SignInCommand}"
+                            IsEnabled="{Binding IsSignInEnabled}"
+                            Background="{Binding SignInButtonBackground}"
+                            Style="{StaticResource PrimaryButton}"
+                            VerticalAlignment="Center"
+                            Padding="20,10"
+                            FontSize="16"/>
                 </Grid>
             </Border>
         </StackPanel>
