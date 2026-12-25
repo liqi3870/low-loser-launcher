@@ -1,11 +1,13 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Threading;
-using System.Threading.Tasks;
+using WpfJavaLauncher.Services;
+using WpfJavaLauncher.ViewModels;
 
 namespace WpfJavaLauncher.Views
 {
@@ -20,10 +22,11 @@ namespace WpfJavaLauncher.Views
     public partial class FloatingDownloadBall : UserControl
     {
         private LauncherContext? _ctx;
+        private FloatingDownloadBallViewModel? _vm;
 
         // ========== 拖动状态 ==========
         private bool _isDragging;
-        private Point _dragStartMouse;      // 按下时鼠标相对 LayoutCanvas 的坐标
+        private Point _dragStartMouse;
         private double _dragStartBallLeft;
         private double _dragStartBallTop;
         private const double DragThreshold = 3;
@@ -33,7 +36,7 @@ namespace WpfJavaLauncher.Views
         private const double PanelW = 280;
         private const double PanelH = 120;
         private const double Spacing = 10;
-        private const double EdgeMargin = 15;   // 球离窗口边缘的最小距离
+        private const double EdgeMargin = 15;
 
         private BallDockSide _currentDockSide = BallDockSide.Bottom;
         private bool _positionInitialized;
@@ -46,6 +49,8 @@ namespace WpfJavaLauncher.Views
         public void Initialize(LauncherContext ctx)
         {
             _ctx = ctx;
+            _vm = new FloatingDownloadBallViewModel(ctx, new DialogService());
+            DataContext = _vm;
             _ctx.DownloadStateChanged += UpdateFloatingBall;
             UpdateFloatingBall();
         }
@@ -94,7 +99,7 @@ namespace WpfJavaLauncher.Views
             }
 
             UpdateDockSide(Canvas.GetLeft(DownloadFloatingBall), Canvas.GetTop(DownloadFloatingBall));
-            if (DownloadPanel.Visibility == Visibility.Visible) UpdatePanelPosition();
+            if (_vm?.PanelVisibility == Visibility.Visible) UpdatePanelPosition();
         }
 
         // ========== 下载状态刷新 ==========
@@ -103,21 +108,18 @@ namespace WpfJavaLauncher.Views
 
         private void UpdateFloatingBall()
         {
-            if (_ctx == null) return;
+            if (_ctx == null || _vm == null) return;
             Dispatcher.Invoke(() =>
             {
-                // 每次状态变化，先取消上一个正在等待的隐藏延迟
                 _hideDelayCts?.Cancel();
                 _hideDelayCts?.Dispose();
                 _hideDelayCts = null;
 
+                _vm.Refresh();
+
                 if (_ctx.HasActiveDownload)
                 {
                     Visibility = Visibility.Visible;
-                    DownloadPercentText.Text = $"{_ctx.GlobalDownloadProgress}%";
-                    DownloadProgressBar.Value = _ctx.GlobalDownloadProgress;
-                    DownloadStatusText.Text = $"已下载 {_ctx.GlobalDownloadProgress}%";
-                    DownloadTaskName.Text = _ctx.CurrentDownloadTaskName;
 
                     var rotateAnim = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1.5))
                     {
@@ -132,7 +134,6 @@ namespace WpfJavaLauncher.Views
                 }
                 else
                 {
-                    // 延迟 800ms 再隐藏，用 CTS 支持取消
                     var cts = new CancellationTokenSource();
                     _hideDelayCts = cts;
                     _ = HideAfterDelayAsync(cts.Token);
@@ -148,22 +149,21 @@ namespace WpfJavaLauncher.Views
             }
             catch (OperationCanceledException)
             {
-                return; // 期间又有新下载，取消隐藏
+                return;
             }
 
             if (_ctx != null && !_ctx.HasActiveDownload)
             {
                 Dispatcher.Invoke(() =>
                 {
-                    // 下载结束了，不管面板是否展开，都收起球和面板
                     Visibility = Visibility.Collapsed;
-                    DownloadPanel.Visibility = Visibility.Collapsed;
+                    _vm?.CollapsePanel();
                     BallRotateTransform.BeginAnimation(RotateTransform.AngleProperty, null);
                 });
             }
         }
 
-        // ========== 拖动（全程 Canvas 坐标） ==========
+        // ========== 拖动 ==========
 
         private void DownloadFloatingBall_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
@@ -204,7 +204,7 @@ namespace WpfJavaLauncher.Views
             Canvas.SetTop(DownloadFloatingBall, newTop);
 
             UpdateDockSide(newLeft, newTop);
-            if (DownloadPanel.Visibility == Visibility.Visible) UpdatePanelPosition();
+            if (_vm?.PanelVisibility == Visibility.Visible) UpdatePanelPosition();
 
             e.Handled = true;
         }
@@ -217,9 +217,7 @@ namespace WpfJavaLauncher.Views
             if (!_isDragging)
             {
                 UpdatePanelPosition();
-                DownloadPanel.Visibility = DownloadPanel.Visibility == Visibility.Visible
-                    ? Visibility.Collapsed
-                    : Visibility.Visible;
+                _vm?.TogglePanel();
             }
 
             _isDragging = false;
@@ -231,7 +229,7 @@ namespace WpfJavaLauncher.Views
             _isDragging = false;
         }
 
-        // ========== 停靠方向（用球的实时坐标） ==========
+        // ========== 停靠方向 ==========
 
         private void UpdateDockSide(double ballLeft, double ballTop)
         {
@@ -253,7 +251,7 @@ namespace WpfJavaLauncher.Views
                 : (distTop < distBottom ? BallDockSide.Top : BallDockSide.Bottom);
         }
 
-        // ========== 面板位置（用球实时坐标，并夹在画布内） ==========
+        // ========== 面板位置 ==========
 
         private void UpdatePanelPosition()
         {
@@ -296,12 +294,6 @@ namespace WpfJavaLauncher.Views
 
             Canvas.SetLeft(DownloadPanel, panelLeft);
             Canvas.SetTop(DownloadPanel, panelTop);
-        }
-
-        private void CancelGlobalDownloadBtn_Click(object sender, RoutedEventArgs e)
-        {
-            _ctx?.RequestCancelAll();
-            DownloadPanel.Visibility = Visibility.Collapsed;
         }
     }
 }
