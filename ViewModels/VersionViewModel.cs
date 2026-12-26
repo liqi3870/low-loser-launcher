@@ -216,7 +216,7 @@ namespace WpfJavaLauncher.ViewModels
 
             if (openFileDialog.ShowDialog() != true) return;
 
-            string gameDir = Path.Combine(MinecraftDir, "versions", selected.VersionName, "game");
+            string gameDir = Path.Combine(MinecraftDir, "versions", selected.VersionName);
             if (!Directory.Exists(gameDir)) gameDir = MinecraftDir;
             string modsDir = Path.Combine(gameDir, "mods");
 
