@@ -837,7 +837,7 @@ namespace WpfJavaLauncher.ViewModels
                 {
                     memoryMb = memoryGb * 1024;
                 }
-                AppendLog($"[提示] 已读取全局内存配置：{memoryGb} GB\r\n");
+                AppendLog($"[提示] 已读取全局内存配置：{memoryMb / 1024} GB\r\n");
 
                 // 2. 从全局配置读取 JVM 参数
                 string customJvmArgs = _ctx.Settings.CustomJvmArgs?.Trim() ?? "";
@@ -898,7 +898,7 @@ namespace WpfJavaLauncher.ViewModels
 
                     AppendLog($"\r\n[警告] 游戏异常退出！退出代码：{proc.ExitCode}\r\n");
 
-                    string crashGameDir = Path.Combine(_minecraftDir, "versions", version, "game");
+                    string crashGameDir = GetGameDir(version);
                     string latestLogPath = Path.Combine(crashGameDir, "logs", "latest.log");
                     if (!File.Exists(latestLogPath))
                         latestLogPath = Path.Combine(_minecraftDir, "logs", "latest.log");

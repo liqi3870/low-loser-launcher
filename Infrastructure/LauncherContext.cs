@@ -58,6 +58,9 @@ namespace WpfJavaLauncher
             set { _globalDownloadProgress = value; DownloadStateChanged?.Invoke(); }
         }
 
+        /// <summary>本次下载会话累计已下载字节数，供悬浮球计算速度。</summary>
+        public long GlobalBytesDownloaded => DownloadService.TotalBytesDownloaded;
+
         public event Action? DownloadStateChanged;
         
         // 【新增】全局取消请求事件

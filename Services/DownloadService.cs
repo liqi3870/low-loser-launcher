@@ -56,6 +56,15 @@ namespace WpfJavaLauncher.Services
         // 记录当前正在下载的所有临时文件路径
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _activeTempFiles = new();
 
+        // ===== 新增：全局已下载字节计数（供悬浮球算速度） =====
+        private long _totalBytesDownloaded;
+
+        /// <summary>本次下载会话累计已下载字节数（线程安全读取）。</summary>
+        public long TotalBytesDownloaded => Interlocked.Read(ref _totalBytesDownloaded);
+
+        /// <summary>下载会话开始时清零。由最外层下载入口调用。</summary>
+        public void ResetByteCounter() => Interlocked.Exchange(ref _totalBytesDownloaded, 0);
+
         /// <summary>取消当前所有下载任务</summary>
         public void CancelAllDownloads()
         {
@@ -318,7 +327,7 @@ namespace WpfJavaLauncher.Services
                         }
 
                         // 3. 写入文件（追加模式），带进度回调
-                        // 3. 写入文件（追加模式），带进度回调
+
                         var fileMode = existingLength > 0 ? FileMode.Append : FileMode.Create;
                         await using (var contentStream = await response.Content.ReadAsStreamAsync(token))
                         await using (var fileStream = new FileStream(tempPath, fileMode, FileAccess.Write, FileShare.None))
@@ -337,6 +346,7 @@ namespace WpfJavaLauncher.Services
 
                                 await fileStream.WriteAsync(buffer, 0, readBytes, token);
                                 totalRead += readBytes;
+                                Interlocked.Add(ref _totalBytesDownloaded, readBytes);   // 新增：累计字节
                                 if (totalSize > 0 && progress != null)
                                 {
                                     progress.Report((int)(totalRead * 100 / totalSize));
@@ -743,6 +753,7 @@ namespace WpfJavaLauncher.Services
                 await fs.WriteAsync(buffer, 0, readBytes, ct);
                 chunk.DownloadedBytes += readBytes;
                 onBytes?.Invoke(readBytes);
+                Interlocked.Add(ref _totalBytesDownloaded, readBytes);   // 新增：累计字节
             }
 
             if (chunk.DownloadedBytes < chunk.TotalLength)
@@ -767,6 +778,7 @@ namespace WpfJavaLauncher.Services
 
             int total = finalTasks.Count;
             int done = 0;
+            ResetByteCounter();                                          // 新增：每批下载从 0 计
             SafeProgress(0);
             SafeStatus($"{label}（共 {total} 个文件）...");
 
@@ -966,6 +978,7 @@ namespace WpfJavaLauncher.Services
 
             SafeLog($"  共需检查 {assetIndex.objects.Count} 个资源文件（多线程加速下载）...\r\n");
 
+            ResetByteCounter();                                          // 新增：assets 阶段从 0 计
             int count = 0;
             int total = assetIndex.objects.Count;
             // 【核心修复】传入全局取消令牌，让资源下载可以被随时打断
