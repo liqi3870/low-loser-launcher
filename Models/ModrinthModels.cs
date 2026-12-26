@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace WpfJavaLauncher
 {
+    
     internal class ModrinthManifest
     {
         public Dictionary<string, string> dependencies { get; set; } = new();
@@ -31,6 +32,12 @@ namespace WpfJavaLauncher
     }
 
     // 单个 Mod 项目
+    public enum ModDownloadState
+    {
+        Idle,
+        Fetching,
+        Downloading
+    }
     public class ModrinthProject : INotifyPropertyChanged
     {
         public string project_id { get; set; } = "";
@@ -62,6 +69,22 @@ namespace WpfJavaLauncher
                 }
             }
         }
+        [JsonIgnore]
+        private ModDownloadState _downloadState = ModDownloadState.Idle;
+
+        [JsonIgnore]
+        public ModDownloadState DownloadState
+        {
+            get => _downloadState;
+            set
+            {
+                if (_downloadState != value)
+                {
+                    _downloadState = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DownloadState)));
+                }
+            }
+        }
 
         public event PropertyChangedEventHandler? PropertyChanged;
     }
@@ -84,4 +107,34 @@ namespace WpfJavaLauncher
         public string project_id { get; set; } = "";
         public string dependency_type { get; set; } = ""; // "required", "optional", "incompatible", "embedded"
     }
+    public class CurseForgeMod
+    {
+        public int id { get; set; }
+        public string name { get; set; } = "";
+        public string summary { get; set; } = "";
+        public long downloadCount { get; set; }
+        public string? websiteUrl { get; set; }
+        public CurseForgeLogo? logo { get; set; }
+    }
+
+    public class CurseForgeLogo
+    {
+        public string? thumbnailUrl { get; set; }
+        public string? url { get; set; }
+    }
+
+    public class CurseForgeSearchResponse
+    {
+        public List<CurseForgeMod> data { get; set; } = new();
+        public CurseForgePagination? pagination { get; set; }
+    }
+
+    public class CurseForgePagination
+    {
+        public int index { get; set; }
+        public int pageSize { get; set; }
+        public int resultCount { get; set; }
+        public int totalCount { get; set; }
+    }
+    
 }

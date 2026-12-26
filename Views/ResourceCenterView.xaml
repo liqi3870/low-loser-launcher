@@ -6,7 +6,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/Themes/Resources.xaml"/>
             </ResourceDictionary.MergedDictionaries>
-            <!-- 搜索按钮旋转加载动画 -->
+            <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
             <Storyboard x:Key="SearchSpinner" RepeatBehavior="Forever">
                 <DoubleAnimation Storyboard.TargetName="SearchBtn"
                                  Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
@@ -20,40 +20,25 @@
             <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}"/>
         </ScrollViewer.Resources>
         <StackPanel Orientation="Vertical">
-            <!-- 标题 -->
             <TextBlock Text="资源中心" Style="{StaticResource PageTitle}"/>
 
-            <!-- 说明 -->
             <TextBlock Text="在 Modrinth / CurseForge 镜像上搜索模组、光影和资源包，一键下载到本地。"
                        Foreground="#64748B" Margin="0,0,0,20" TextWrapping="Wrap"/>
 
-            <!-- 搜索栏 -->
             <Grid Margin="0,0,0,15">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <TextBox x:Name="SearchBox" Grid.Column="0" Margin="0,0,10,0"
+                         Text="{Binding SearchQuery, Mode=TwoWay}"
                          Height="38" FontSize="14" VerticalContentAlignment="Center"
-                         Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" Padding="10,0">
-                    <TextBox.Resources>
-                        <VisualBrush x:Key="HintText" AlignmentX="Left" AlignmentY="Center" Stretch="None">
-                            <VisualBrush.Visual>
-                                <TextBlock Text="搜索 Mod、光影或资源包..." Foreground="#94A3B8" Margin="10,0,0,0" FontSize="14"/>
-                            </VisualBrush.Visual>
-                        </VisualBrush>
-                    </TextBox.Resources>
-                    <TextBox.Style>
-                        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-                            <Style.Triggers>
-                                <Trigger Property="Text" Value="">
-                                    <Setter Property="Background" Value="{StaticResource HintText}"/>
-                                </Trigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBox.Style>
-                </TextBox>
-                <Button x:Name="SearchBtn" Grid.Column="1" Content="搜索"
+                         Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" Padding="10,0"/>
+
+                <Button x:Name="SearchBtn" Grid.Column="1"
+                        Content="{Binding SearchButtonText}"
+                        IsEnabled="{Binding IsSearchEnabled}"
+                        Command="{Binding SearchCommand}"
                         Background="#2563EB" Foreground="White"
                         Padding="20,0" Height="38" Cursor="Hand" BorderThickness="0">
                     <Button.Template>
@@ -71,7 +56,6 @@
                 </Button>
             </Grid>
 
-            <!-- 过滤栏（5列，避免重叠） -->
             <Grid Margin="0,0,0,15">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.1*"/>
@@ -81,20 +65,22 @@
                     <ColumnDefinition Width="1.2*"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- 类型 -->
                 <StackPanel Grid.Column="0" Margin="0,0,10,0">
                     <TextBlock Text="类型" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox x:Name="TypeCombo" Height="38">
+                    <ComboBox x:Name="TypeCombo" Height="38"
+                              SelectedValue="{Binding SelectedType, Mode=TwoWay}"
+                              SelectedValuePath="Tag">
                         <ComboBoxItem Content="模组" Tag="mod" IsSelected="True"/>
                         <ComboBoxItem Content="光影" Tag="shader"/>
                         <ComboBoxItem Content="资源包" Tag="resourcepack"/>
                     </ComboBox>
                 </StackPanel>
 
-                <!-- 加载器 -->
                 <StackPanel Grid.Column="1" Margin="0,0,10,0">
                     <TextBlock Text="加载器" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox x:Name="LoaderCombo" Height="38">
+                    <ComboBox x:Name="LoaderCombo" Height="38"
+                              SelectedValue="{Binding SelectedLoader, Mode=TwoWay}"
+                              SelectedValuePath="Tag">
                         <ComboBoxItem Content="Fabric" Tag="fabric" IsSelected="True"/>
                         <ComboBoxItem Content="Forge" Tag="forge"/>
                         <ComboBoxItem Content="NeoForge" Tag="neoforge"/>
@@ -103,39 +89,45 @@
                     </ComboBox>
                 </StackPanel>
 
-                <!-- 游戏版本 -->
                 <StackPanel Grid.Column="2" Margin="0,0,10,0">
                     <TextBlock Text="游戏版本" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox x:Name="VersionCombo" Height="38" IsEditable="True"/>
+                    <ComboBox x:Name="VersionCombo" Height="38" IsEditable="True"
+                              ItemsSource="{Binding VersionOptions}"
+                              Text="{Binding SelectedVersion, Mode=TwoWay}"/>
                 </StackPanel>
 
-                <!-- 排序 -->
                 <StackPanel Grid.Column="3" Margin="0,0,10,0">
                     <TextBlock Text="排序" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox x:Name="SortCombo" Height="38">
+                    <ComboBox x:Name="SortCombo" Height="38"
+                              SelectedValue="{Binding SelectedSort, Mode=TwoWay}"
+                              SelectedValuePath="Tag">
                         <ComboBoxItem Content="相关度" Tag="relevance" IsSelected="True"/>
                         <ComboBoxItem Content="下载量" Tag="downloads"/>
                         <ComboBoxItem Content="最新发布" Tag="newest"/>
                     </ComboBox>
                 </StackPanel>
 
-                <!-- 数据源 -->
                 <StackPanel Grid.Column="4" Margin="0">
                     <TextBlock Text="数据源" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox x:Name="SourceCombo" Height="38">
+                    <ComboBox x:Name="SourceCombo" Height="38"
+                              SelectedValue="{Binding SelectedSource, Mode=TwoWay}"
+                              SelectedValuePath="Tag">
                         <ComboBoxItem Content="Modrinth" Tag="modrinth" IsSelected="True"/>
                         <ComboBoxItem Content="CurseForge 镜像" Tag="curseforge"/>
                     </ComboBox>
                 </StackPanel>
             </Grid>
 
-            <!-- 状态文本与取消按钮 -->
             <Grid Margin="0,0,0,15">
-                <TextBlock x:Name="StatusText" Foreground="#64748B" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <TextBlock x:Name="StatusText" Text="{Binding StatusText}"
+                           Foreground="#64748B" TextWrapping="Wrap" VerticalAlignment="Center"/>
                 <Button x:Name="CancelAllBtn" Content="🛑 全部取消下载"
+                        Command="{Binding CancelAllCommand}"
+                        IsEnabled="{Binding IsCancelAllEnabled}"
+                        Visibility="{Binding IsCancelAllVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
                         HorizontalAlignment="Right" VerticalAlignment="Center"
                         Background="#DC2626" Foreground="White" Padding="15,6" FontSize="12"
-                        BorderThickness="0" Cursor="Hand" Visibility="Collapsed">
+                        BorderThickness="0" Cursor="Hand">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8"
@@ -158,182 +150,184 @@
                 </Button>
             </Grid>
 
-            <!-- 结果列表 -->
-            <ListBox x:Name="ResultListBox" BorderThickness="0" Background="Transparent"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center"/>
-                    </ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
+            <Grid>
+                <ListBox x:Name="ResultListBox"
+                         ItemsSource="{Binding Results}"
+                         Visibility="{Binding ResultVisibility}"
+                         BorderThickness="0" Background="Transparent"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center"/>
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
 
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <Border Width="400" Background="#E6FFFFFF" CornerRadius="8" Padding="15" Margin="10"
-                                BorderBrush="#E2E8F0" BorderThickness="1"
-                                MouseMove="ModCard_MouseMove" MouseLeave="ModCard_MouseLeave">
-                            <Border.RenderTransform>
-                                <TranslateTransform Y="0"/>
-                            </Border.RenderTransform>
-                            <Border.Effect>
-                                <DropShadowEffect Color="#0F172A" BlurRadius="15" ShadowDepth="2" Opacity="0.05"/>
-                            </Border.Effect>
-                            <Border.Triggers>
-                                <EventTrigger RoutedEvent="MouseEnter">
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="-3" Duration="0:0:0.2">
-                                                <DoubleAnimation.EasingFunction>
-                                                    <CubicEase EasingMode="EaseOut"/>
-                                                </DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.Opacity)" To="0.15" Duration="0:0:0.2"/>
-                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.BlurRadius)" To="20" Duration="0:0:0.2"/>
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </EventTrigger>
-                                <EventTrigger RoutedEvent="MouseLeave">
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="0" Duration="0:0:0.2">
-                                                <DoubleAnimation.EasingFunction>
-                                                    <CubicEase EasingMode="EaseOut"/>
-                                                </DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.Opacity)" To="0.05" Duration="0:0:0.2"/>
-                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.BlurRadius)" To="15" Duration="0:0:0.2"/>
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </EventTrigger>
-                            </Border.Triggers>
-                            <Grid>
-                                <!-- 跟随鼠标的径向光晕 -->
-                                <Border x:Name="HoverGlow" CornerRadius="8" IsHitTestVisible="False" Opacity="0">
-                                    <Border.RenderTransform>
-                                        <TranslateTransform x:Name="HoverGlowTransform"/>
-                                    </Border.RenderTransform>
-                                </Border>
-
-                                <!-- 卡片内容 -->
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Width="400" Background="#E6FFFFFF" CornerRadius="8" Padding="15" Margin="10"
+                                    BorderBrush="#E2E8F0" BorderThickness="1"
+                                    MouseMove="ModCard_MouseMove" MouseLeave="ModCard_MouseLeave">
+                                <Border.RenderTransform>
+                                    <TranslateTransform Y="0"/>
+                                </Border.RenderTransform>
+                                <Border.Effect>
+                                    <DropShadowEffect Color="#0F172A" BlurRadius="15" ShadowDepth="2" Opacity="0.05"/>
+                                </Border.Effect>
+                                <Border.Triggers>
+                                    <EventTrigger RoutedEvent="MouseEnter">
+                                        <BeginStoryboard>
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="-3" Duration="0:0:0.2">
+                                                    <DoubleAnimation.EasingFunction>
+                                                        <CubicEase EasingMode="EaseOut"/>
+                                                    </DoubleAnimation.EasingFunction>
+                                                </DoubleAnimation>
+                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.Opacity)" To="0.15" Duration="0:0:0.2"/>
+                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.BlurRadius)" To="20" Duration="0:0:0.2"/>
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </EventTrigger>
+                                    <EventTrigger RoutedEvent="MouseLeave">
+                                        <BeginStoryboard>
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="0" Duration="0:0:0.2">
+                                                    <DoubleAnimation.EasingFunction>
+                                                        <CubicEase EasingMode="EaseOut"/>
+                                                    </DoubleAnimation.EasingFunction>
+                                                </DoubleAnimation>
+                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.Opacity)" To="0.05" Duration="0:0:0.2"/>
+                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.BlurRadius)" To="15" Duration="0:0:0.2"/>
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </EventTrigger>
+                                </Border.Triggers>
                                 <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
+                                    <Border x:Name="HoverGlow" CornerRadius="8" IsHitTestVisible="False" Opacity="0">
+                                        <Border.RenderTransform>
+                                            <TranslateTransform x:Name="HoverGlowTransform"/>
+                                        </Border.RenderTransform>
+                                    </Border>
 
-                                    <!-- 图标 -->
-                                    <Image Source="{Binding CachedIcon}"
-                                           Width="48" Height="48" Grid.Column="0" Margin="0,0,15,0"
-                                           Stretch="UniformToFill" RenderTransformOrigin="0.5,0.5">
-                                        <Image.RenderTransform>
-                                            <ScaleTransform ScaleX="1" ScaleY="1"/>
-                                        </Image.RenderTransform>
-                                        <Image.Triggers>
-                                            <EventTrigger RoutedEvent="MouseEnter">
-                                                <BeginStoryboard>
-                                                    <Storyboard>
-                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.08" Duration="0:0:0.15"/>
-                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.08" Duration="0:0:0.15"/>
-                                                    </Storyboard>
-                                                </BeginStoryboard>
-                                            </EventTrigger>
-                                            <EventTrigger RoutedEvent="MouseLeave">
-                                                <BeginStoryboard>
-                                                    <Storyboard>
-                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.15"/>
-                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.15"/>
-                                                    </Storyboard>
-                                                </BeginStoryboard>
-                                            </EventTrigger>
-                                        </Image.Triggers>
-                                    </Image>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
 
-                                    <!-- 文字信息 -->
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding title}" FontWeight="Bold" FontSize="16" Foreground="#1E293B"/>
-                                        <TextBlock Text="{Binding description}" Foreground="#64748B" FontSize="12" TextTrimming="CharacterEllipsis" MaxHeight="35" TextWrapping="Wrap"/>
-                                        <TextBlock Margin="0,5,0,0" FontSize="12" Foreground="#64748B">
-                                            <Run Text="⬇ "/>
-                                            <Run Text="{Binding downloads, StringFormat={}{0:N0}}"/>
-                                        </TextBlock>
-                                    </StackPanel>
+                                        <Image Source="{Binding CachedIcon}"
+                                               Width="48" Height="48" Grid.Column="0" Margin="0,0,15,0"
+                                               Stretch="UniformToFill" RenderTransformOrigin="0.5,0.5">
+                                            <Image.RenderTransform>
+                                                <ScaleTransform ScaleX="1" ScaleY="1"/>
+                                            </Image.RenderTransform>
+                                            <Image.Triggers>
+                                                <EventTrigger RoutedEvent="MouseEnter">
+                                                    <BeginStoryboard>
+                                                        <Storyboard>
+                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.08" Duration="0:0:0.15"/>
+                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.08" Duration="0:0:0.15"/>
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </EventTrigger>
+                                                <EventTrigger RoutedEvent="MouseLeave">
+                                                    <BeginStoryboard>
+                                                        <Storyboard>
+                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.15"/>
+                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.15"/>
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </EventTrigger>
+                                            </Image.Triggers>
+                                        </Image>
 
-                                    <!-- 下载按钮 -->
-                                    <Button Content="下载" Grid.Column="2" VerticalAlignment="Center"
-                                            Style="{StaticResource PrimaryButton}"
-                                            Background="{DynamicResource ThemePrimary}" Padding="15,8" Cursor="Hand"
-                                            Click="DownloadModBtn_Click" Tag="{Binding}"/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding title}" FontWeight="Bold" FontSize="16" Foreground="#1E293B"/>
+                                            <TextBlock Text="{Binding description}" Foreground="#64748B" FontSize="12" TextTrimming="CharacterEllipsis" MaxHeight="35" TextWrapping="Wrap"/>
+                                            <TextBlock Margin="0,5,0,0" FontSize="12" Foreground="#64748B">
+                                                <Run Text="⬇ "/>
+                                                <Run Text="{Binding downloads, StringFormat={}{0:N0}}"/>
+                                            </TextBlock>
+                                        </StackPanel>
+
+                                        <Button Grid.Column="2" VerticalAlignment="Center"
+                                                Padding="15,8" Cursor="Hand"
+                                                Command="{Binding DataContext.DownloadModCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                                                    <Setter Property="Content" Value="下载"/>
+                                                    <Setter Property="Background" Value="{DynamicResource ThemePrimary}"/>
+                                                    <Setter Property="IsEnabled" Value="True"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding DownloadState}" Value="Fetching">
+                                                            <Setter Property="Content" Value="正在搜索版本..."/>
+                                                            <Setter Property="IsEnabled" Value="False"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding DownloadState}" Value="Downloading">
+                                                            <Setter Property="Content" Value="取消"/>
+                                                            <Setter Property="Background" Value="#DC2626"/>
+                                                            <Setter Property="IsEnabled" Value="True"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+                                    </Grid>
                                 </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <Grid x:Name="LoadingOverlay" Visibility="{Binding LoadingVisibility}"
+                      Background="#00FFFFFF" Margin="0,80,0,0">
+                    <StackPanel>
+                        <Border Background="#E6FFFFFF" CornerRadius="8" Padding="15" Margin="10" Height="80" Width="400" HorizontalAlignment="Left">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Width="48" Height="48" Background="#E2E8F0" CornerRadius="4" Margin="0,0,15,0"/>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <Border Height="16" Width="120" Background="#E2E8F0" CornerRadius="4" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                                    <Border Height="12" Width="250" Background="#E2E8F0" CornerRadius="4" HorizontalAlignment="Left"/>
+                                </StackPanel>
                             </Grid>
                         </Border>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
 
-            <!-- 骨架屏 -->
-            <Grid x:Name="LoadingOverlay" Background="#00FFFFFF" Visibility="Collapsed" Margin="0,80,0,0">
-                <StackPanel>
-                    <StackPanel.Resources>
-                        <Storyboard x:Key="Breathing" RepeatBehavior="Forever" AutoReverse="True">
-                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0.3" To="0.8" Duration="0:0:1"/>
-                        </Storyboard>
-                    </StackPanel.Resources>
-
-                    <Border Background="#E6FFFFFF" CornerRadius="8" Padding="15" Margin="10" Height="80" Width="400" HorizontalAlignment="Left">
-                        <Border.Triggers>
-                            <EventTrigger RoutedEvent="Loaded">
-                                <BeginStoryboard Storyboard="{StaticResource Breathing}"/>
-                            </EventTrigger>
-                        </Border.Triggers>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Border Width="48" Height="48" Background="#E2E8F0" CornerRadius="4" Margin="0,0,15,0"/>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <Border Height="16" Width="120" Background="#E2E8F0" CornerRadius="4" HorizontalAlignment="Left" Margin="0,0,0,10"/>
-                                <Border Height="12" Width="250" Background="#E2E8F0" CornerRadius="4" HorizontalAlignment="Left"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-
-                    <Border Background="#E6FFFFFF" CornerRadius="8" Padding="15" Margin="10" Height="80" Width="400" HorizontalAlignment="Left">
-                        <Border.Triggers>
-                            <EventTrigger RoutedEvent="Loaded">
-                                <BeginStoryboard Storyboard="{StaticResource Breathing}"/>
-                            </EventTrigger>
-                        </Border.Triggers>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Border Width="48" Height="48" Background="#E2E8F0" CornerRadius="4" Margin="0,0,15,0"/>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <Border Height="16" Width="100" Background="#E2E8F0" CornerRadius="4" HorizontalAlignment="Left" Margin="0,0,0,10"/>
-                                <Border Height="12" Width="200" Background="#E2E8F0" CornerRadius="4" HorizontalAlignment="Left"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                </StackPanel>
-
-                <TextBlock Text="正在全速获取资源..." FontSize="14" FontWeight="Bold" Foreground="#3B82F6" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,150,0,0"/>
+                        <Border Background="#E6FFFFFF" CornerRadius="8" Padding="15" Margin="10" Height="80" Width="400" HorizontalAlignment="Left">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Width="48" Height="48" Background="#E2E8F0" CornerRadius="4" Margin="0,0,15,0"/>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <Border Height="16" Width="100" Background="#E2E8F0" CornerRadius="4" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                                    <Border Height="12" Width="200" Background="#E2E8F0" CornerRadius="4" HorizontalAlignment="Left"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Text="正在全速获取资源..." FontSize="14" FontWeight="Bold" Foreground="#3B82F6" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,150,0,0"/>
+                </Grid>
             </Grid>
 
-            <!-- 底部分页控件 -->
             <Grid Margin="0,15,0,0" HorizontalAlignment="Center">
                 <StackPanel Orientation="Horizontal">
-                    <Button x:Name="PrevPageBtn" Content="⬅ 上一页" Style="{StaticResource SecondaryButton}"
+                    <Button x:Name="PrevPageBtn" Content="⬅ 上一页" Command="{Binding PrevPageCommand}"
+                            IsEnabled="{Binding IsPrevEnabled}"
+                            Style="{StaticResource SecondaryButton}"
                             Padding="15,8" Margin="0,0,10,0" FontSize="13"
-                            Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Cursor="Hand" IsEnabled="False"/>
-
-                    <TextBlock x:Name="PageInfoText" Text="第 1 页" VerticalAlignment="Center" Margin="10,0" FontWeight="Bold" FontSize="14"/>
-
-                    <Button x:Name="NextPageBtn" Content="下一页 ➡" Style="{StaticResource SecondaryButton}"
+                            Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Cursor="Hand"/>
+                    <TextBlock x:Name="PageInfoText" Text="{Binding PageInfoText}" VerticalAlignment="Center" Margin="10,0" FontWeight="Bold" FontSize="14"/>
+                    <Button x:Name="NextPageBtn" Content="下一页 ➡" Command="{Binding NextPageCommand}"
+                            IsEnabled="{Binding IsNextEnabled}"
+                            Style="{StaticResource SecondaryButton}"
                             Padding="15,8" Margin="10,0,0,0" FontSize="13"
-                            Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Cursor="Hand" IsEnabled="False"/>
+                            Background="#F1F5F9" Foreground="#475569" BorderBrush="#CBD5E1" BorderThickness="1" Cursor="Hand"/>
                 </StackPanel>
             </Grid>
         </StackPanel>
