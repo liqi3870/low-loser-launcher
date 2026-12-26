@@ -477,8 +477,7 @@ namespace WpfJavaLauncher.ViewModels
                 sb.AppendLine(Log);
 
                 Clipboard.SetText(sb.ToString());
-                MacMessageBox.Show("诊断报告已生成并复制到剪贴板！\n请直接粘贴发给 AI 排错。",
-                    "复制成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                _dialogService.ShowInfo("诊断报告已生成并复制到剪贴板！\n请直接粘贴发给 AI 排错。", "复制成功");
             }
             catch (Exception ex)
             {
@@ -532,7 +531,7 @@ namespace WpfJavaLauncher.ViewModels
             }
             else
             {
-                MacMessageBox.Show("没有找到日志文件，请先启动一次游戏。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+                _dialogService.ShowInfo("没有找到日志文件，请先启动一次游戏。", "提示");
             }
         }
 
@@ -594,177 +593,24 @@ namespace WpfJavaLauncher.ViewModels
 
         private void SearchMods()
         {
-            string version = Version ?? "";
-            if (version == "暂无已下载版本") return;
-
-            string mcVersion = version;
-            if (version.Contains("fabric-") || version.Contains("quilt-") || version.Contains("neoforge-"))
+            // 资源搜索已迁到「资源中心」页，这里只负责导航过去
+            if (Application.Current?.MainWindow is MainWindow mw && mw.NavResource != null)
             {
-                var match = Regex.Match(version, @"(\d+\.\d+(\.\d+)?)");
-                if (match.Success) mcVersion = match.Value;
+                mw.NavResource.IsChecked = true;
             }
-
-            var dialog = new Window
-            {
-                Title = $"资源下载中心 (适配 MC {mcVersion})",
-                Width = 650, Height = 550,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Owner = Application.Current.MainWindow
-            };
-
-            var grid = new Grid { Margin = new Thickness(15) };
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-
-            var searchPanel = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-            var typeCombo = new ComboBox { Width = 100, Margin = new Thickness(0, 0, 10, 0) };
-            typeCombo.Items.Add("Mod"); typeCombo.Items.Add("光影"); typeCombo.Items.Add("资源包");
-            typeCombo.SelectedIndex = 0;
-            DockPanel.SetDock(typeCombo, Dock.Left);
-            searchPanel.Children.Add(typeCombo);
-
-            var searchBtn = new Button { Content = "搜索", Width = 60, Margin = new Thickness(10, 0, 0, 0) };
-            DockPanel.SetDock(searchBtn, Dock.Right);
-            searchPanel.Children.Add(searchBtn);
-
-            var searchBox = new TextBox { Height = 30, Padding = new Thickness(5) };
-            searchPanel.Children.Add(searchBox);
-
-            var listBox = new ListBox { DisplayMemberPath = "title" };
-            Grid.SetRow(searchPanel, 0);
-            Grid.SetRow(listBox, 1);
-            grid.Children.Add(searchPanel);
-            grid.Children.Add(listBox);
-            dialog.Content = grid;
-
-            searchBtn.Click += async (s, ev) =>
-            {
-                searchBtn.IsEnabled = false;
-                searchBox.IsEnabled = false;
-                typeCombo.IsEnabled = false;
-                listBox.Items.Clear();
-                try
-                {
-                    string query = Uri.EscapeDataString(searchBox.Text.Trim());
-                    string loader = version.Contains("fabric") ? "fabric" : version.Contains("quilt") ? "quilt" : version.Contains("neoforge") ? "neoforge" : "minecraft";
-                    string selectedType = typeCombo.SelectedItem?.ToString() ?? "Mod";
-                    string projectType = selectedType == "Mod" ? "mod" : (selectedType == "光影" ? "shader" : "resourcepack");
-                    string facets = $"[\"versions:{mcVersion}\"],[\"project_type:{projectType}\"]";
-                    if (projectType == "mod") facets += $",[\"loaders:{loader}\"]";
-                    string url = $"https://api.modrinth.com/v2/search?query={query}&limit=20&index=relevance&facets=[{facets}]";
-
-                    var json = await _ctx.HttpClient.GetStringAsync(url);
-                    var result = JsonSerializer.Deserialize<ModrinthSearchResult>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                    if (result?.hits != null)
-                        foreach (var mod in result.hits) listBox.Items.Add(mod);
-                }
-                catch (Exception ex)
-                {
-                    MacMessageBox.Show($"搜索失败：{ex.Message}");
-                }
-                finally
-                {
-                    searchBtn.IsEnabled = true;
-                    searchBox.IsEnabled = true;
-                    typeCombo.IsEnabled = true;
-                }
-            };
-
-            listBox.MouseDoubleClick += async (s, ev) =>
-            {
-                if (listBox.SelectedItem is ModrinthProject selectedMod)
-                {
-                    try
-                    {
-                        AppendLog($"正在获取 {selectedMod.title} 的历史版本...\r\n");
-                        string selectedType = typeCombo.SelectedItem?.ToString() ?? "Mod";
-                        string projectType = selectedType == "Mod" ? "mod" : (selectedType == "光影" ? "shader" : "resourcepack");
-
-                        string versionUrl = $"https://api.modrinth.com/v2/project/{selectedMod.project_id}/version";
-                        var versionJson = await _ctx.HttpClient.GetStringAsync(versionUrl);
-                        var versions = JsonSerializer.Deserialize<List<ModrinthVersion>>(versionJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                        var validVersions = versions?.Where(v => v.game_versions == null || v.game_versions.Contains(mcVersion) || projectType != "mod").ToList();
-
-                        if (validVersions == null || validVersions.Count == 0)
-                        {
-                            MacMessageBox.Show("该资源没有找到适配当前游戏版本的下载文件。");
-                            return;
-                        }
-
-                        var versionDialog = new Window
-                        {
-                            Title = "选择版本", Width = 500, Height = 400,
-                            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                            Owner = Application.Current.MainWindow,
-                            ResizeMode = ResizeMode.NoResize
-                        };
-                        var vGrid = new Grid { Margin = new Thickness(15) };
-                        vGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-                        vGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                        var vListBox = new ListBox { DisplayMemberPath = "name", Margin = new Thickness(0, 0, 0, 10) };
-                        foreach (var v in validVersions) vListBox.Items.Add(v);
-                        vListBox.SelectedIndex = 0;
-                        var vBtnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-                        var vOkBtn = new Button { Content = "下载", Width = 100, Height = 30, Margin = new Thickness(0, 0, 10, 0), IsDefault = true };
-                        var vCancelBtn = new Button { Content = "取消", Width = 70, Height = 30, IsCancel = true };
-                        vBtnPanel.Children.Add(vOkBtn); vBtnPanel.Children.Add(vCancelBtn);
-                        Grid.SetRow(vListBox, 0); Grid.SetRow(vBtnPanel, 1);
-                        vGrid.Children.Add(vListBox); vGrid.Children.Add(vBtnPanel);
-                        versionDialog.Content = vGrid;
-
-                        ModrinthVersion? selectedVersionInfo = null;
-                        vOkBtn.Click += (s2, e2) =>
-                        {
-                            if (vListBox.SelectedItem is ModrinthVersion v)
-                            {
-                                selectedVersionInfo = v;
-                                versionDialog.Close();
-                            }
-                        };
-                        versionDialog.ShowDialog();
-                        if (selectedVersionInfo == null) return;
-
-                        var targetFile = selectedVersionInfo.files[0];
-                        string gameDir = GetGameDir(version);
-                        string targetFolder = "";
-                        if (projectType == "mod") targetFolder = Path.Combine(gameDir, "mods");
-                        else if (projectType == "shader") targetFolder = Path.Combine(gameDir, "shaderpacks");
-                        else if (projectType == "resourcepack") targetFolder = Path.Combine(gameDir, "resourcepacks");
-
-                        Directory.CreateDirectory(targetFolder);
-                        string savePath = Path.Combine(targetFolder, targetFile.filename);
-
-                        AppendLog($"开始下载 {selectedMod.title} (文件大小: {targetFile.size / 1024 / 1024} MB)...\r\n");
-                        AppendLog("[提示] 下载速度受网络环境限制，请耐心等待...\r\n");
-                        string downloadUrl = targetFile.url.Contains("cdn.modrinth.com") ? targetFile.url.Replace("cdn.modrinth.com", "mod.mcimirror.top") : targetFile.url;
-                        await _ctx.DownloadService.DownloadFileWithRetryAsync(downloadUrl, savePath);
-                        AppendLog($"【成功】已下载到：{savePath}\r\n");
-                        if (!_ctx.IsLaunching)
-                            MacMessageBox.Show($"【{selectedMod.title}】下载完成！\n\n已自动保存到对应文件夹。", "下载成功", MessageBoxButton.OK, MessageBoxImage.Information);
-                        dialog.Close();
-                    }
-                    catch (Exception ex)
-                    {
-                        MacMessageBox.Show($"下载失败：{ex.Message}");
-                        AppendLog($"下载失败：{ex.Message}\r\n");
-                    }
-                }
-            };
-
-            dialog.ShowDialog();
         }
         private async Task MsLoginAsync()
         {
             if (IsMicrosoftLoggedIn)
             {
-                MacMessageBox.Show("您当前已经处于正版登录状态。\n如需切换回离线模式，请重启启动器。", "提示");
+                _dialogService.ShowInfo("您当前已经处于正版登录状态。\n如需切换回离线模式，请重启启动器。", "提示");
                 return; 
             }
 
             string clientId = _ctx.Settings.CustomClientId;
             if (string.IsNullOrWhiteSpace(clientId))
             {
-                MacMessageBox.Show("请先在「设置」页面底部的「微软正版登录 (Client ID)」处填入你申请的 Client ID。", "需要配置 ID");
+                _dialogService.ShowInfo("请先在「设置」页面底部的「微软正版登录 (Client ID)」处填入你申请的 Client ID。", "需要配置 ID");
                 return;
             }
 
@@ -787,7 +633,7 @@ namespace WpfJavaLauncher.ViewModels
                 {
                     // 超时了，直接放弃等待
                     AppendLog("[提示] 登录超时（60秒未完成），已取消本次登录。\r\n");
-                    MacMessageBox.Show("登录超时，未检测到浏览器操作，已自动取消。", "登录取消");
+                    _dialogService.ShowInfo("登录超时，未检测到浏览器操作，已自动取消。", "登录取消");
                     return;
                 }
 
@@ -805,7 +651,7 @@ namespace WpfJavaLauncher.ViewModels
                     OnPropertyChanged(nameof(LoginButtonText));
 
                     AppendLog($"[正版登录成功] 欢迎回来，{session.Username}！\r\n");
-                    MacMessageBox.Show($"正版登录成功！\n欢迎回来，{session.Username}。", "登录成功");
+                    _dialogService.ShowInfo($"正版登录成功！\n欢迎回来，{session.Username}。", "登录成功");
                 }
                 else
                 {
@@ -918,11 +764,11 @@ namespace WpfJavaLauncher.ViewModels
                     AppendLog("未找到可用的 Java。\r\n");
                     int requiredMajor = _ctx.JavaScanner.GetRequiredJavaMajor(version);
                     string recommendJava = requiredMajor <= 8 ? "Java 8" : (requiredMajor >= 25 ? "Java 25" : "Java 21");
-                    var result = MacMessageBox.Confirm(
+                    var result = _dialogService.Confirm(
                         $"启动 Minecraft {version} 需要 {recommendJava}，但你的电脑上似乎没有安装。\n\n是否立即前往「Java 设置」页面一键下载并安装 {recommendJava}？",
                         "缺少 Java 环境");
                     if (result)
-                        MacMessageBox.Show($"请点击左侧导航栏的「Java 设置」，然后点击「一键下载并安装 {recommendJava}」按钮。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+                        _dialogService.ShowInfo($"请点击左侧导航栏的「Java 设置」，然后点击「一键下载并安装 {recommendJava}」按钮。", "提示");
                     return;
                 }
 
