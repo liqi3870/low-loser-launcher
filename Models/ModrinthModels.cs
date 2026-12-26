@@ -16,21 +16,12 @@ namespace WpfJavaLauncher
         // 整合包清单用
         public string path { get; set; } = string.Empty;
         public List<string> downloads { get; set; } = new();
-        public Dictionary<string, string>? hashes { get; set; }
-        public long fileSize { get; set; }
-        public ModrinthFileEnv? env { get; set; }
         // 搜索下载用
         public string filename { get; set; } = string.Empty;
         public string url { get; set; } = string.Empty;
         public long size { get; set; }
         // 是否为主文件（Modrinth API 返回 primary: true）
         public bool primary { get; set; }
-    }
-
-    public class ModrinthFileEnv
-    {
-        public string client { get; set; } = "";
-        public string server { get; set; } = "";
     }
 
     // Modrinth 搜索结果

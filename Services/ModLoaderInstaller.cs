@@ -298,7 +298,7 @@ namespace WpfJavaLauncher.Services
                 /// <summary>
         /// 确保指定原版版本的 jar 和 json 在本地存在；缺失则自动下载。
         /// </summary>
-        public async Task EnsureVanillaInstalledAsync(string baseVersion)
+        private async Task EnsureVanillaInstalledAsync(string baseVersion)
         {
             string vanillaJsonPath = Path.Combine(MinecraftDir, "versions", baseVersion, $"{baseVersion}.json");
             string vanillaJarPath = Path.Combine(MinecraftDir, "versions", baseVersion, $"{baseVersion}.jar");
