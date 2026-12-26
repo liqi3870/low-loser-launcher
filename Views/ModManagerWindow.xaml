@@ -1,0 +1,149 @@
+<Window x:Class="WpfJavaLauncher.Views.ModManagerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Mod 管理器"
+        Width="550" Height="500"
+        WindowStartupLocation="CenterOwner"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent">
+
+    <Window.Resources>
+        <!-- Mac 风格按钮：圆角 + 悬停变暗 + 按下缩放 -->
+        <Style x:Key="MacButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="8"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform ScaleX="1" ScaleY="1"/>
+                            </Border.RenderTransform>
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.9"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.8"/>
+                                <Setter TargetName="bd" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <ScaleTransform ScaleX="0.96" ScaleY="0.96"/>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Mac 风格 ListBoxItem：悬停灰 + 选中蓝 -->
+        <Style x:Key="MacListItem" TargetType="ListBoxItem">
+            <Setter Property="Margin" Value="0,2,0,2"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="bd" Background="Transparent" CornerRadius="6">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#F2F2F7"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#E5F0FF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="MainBorder"
+            Background="#F5FFFFFF"
+            CornerRadius="14"
+            RenderTransformOrigin="0.5,0.5">
+        <Border.RenderTransform>
+            <ScaleTransform ScaleX="1" ScaleY="1"/>
+        </Border.RenderTransform>
+        <Border.Effect>
+            <DropShadowEffect Color="Black" BlurRadius="25" ShadowDepth="5" Opacity="0.15"/>
+        </Border.Effect>
+
+        <Grid Margin="25" MouseLeftButtonDown="Grid_MouseLeftButtonDown">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 标题区 -->
+            <StackPanel Grid.Row="0" Margin="0,0,0,15">
+                <TextBlock x:Name="HeaderText"
+                           FontSize="18" FontWeight="Bold"
+                           Foreground="#1C1C1E"/>
+                <TextBlock Text="勾选 = 启用，取消勾选 = 禁用"
+                           Foreground="#8E8E93"
+                           Margin="0,5,0,0"/>
+            </StackPanel>
+
+            <!-- Mod 列表 -->
+            <Border Grid.Row="1"
+                    Background="White"
+                    CornerRadius="8"
+                    BorderBrush="#E5E5EA"
+                    BorderThickness="1"
+                    Padding="5">
+                <ListBox x:Name="ModListBox"
+                         BorderThickness="0"
+                         Background="Transparent"
+                         ItemContainerStyle="{StaticResource MacListItem}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+            </Border>
+
+            <!-- 底部按钮区 -->
+            <Grid Grid.Row="2" Margin="0,20,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Button x:Name="OpenFolderBtn"
+                        Grid.Column="0"
+                        Content="📂 打开文件夹"
+                        Height="36" Padding="15,0"
+                        Background="#F2F2F7"
+                        Foreground="#475569"
+                        Style="{StaticResource MacButton}"
+                        Click="OpenFolderBtn_Click"/>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button x:Name="CancelBtn"
+                            Content="取消"
+                            Width="80" Height="36" Margin="0,0,10,0"
+                            Background="#E5E5EA"
+                            Foreground="#1C1C1E"
+                            Style="{StaticResource MacButton}"
+                            Click="CancelBtn_Click"/>
+                    <Button x:Name="SaveBtn"
+                            Content="保存并应用"
+                            Width="100" Height="36"
+                            Background="#007AFF"
+                            Foreground="White"
+                            Style="{StaticResource MacButton}"
+                            Click="SaveBtn_Click"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

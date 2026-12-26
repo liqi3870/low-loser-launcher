@@ -588,7 +588,7 @@ namespace WpfJavaLauncher.ViewModels
             DownloadProgress = 0;
             _ctx.HasActiveDownload = true;
             _ctx.GlobalDownloadProgress = 0;
-            _ctx.CurrentDownloadTaskName = $"Minecraft {_selectedVersion}";
+            _ctx.CurrentDownloadTaskName = $"整合包 {modpackName}";
 
             try
             {
@@ -632,6 +632,9 @@ namespace WpfJavaLauncher.ViewModels
 
                 string mcVersion = manifest.dependencies.GetValueOrDefault("minecraft", "");
                 string fabricVersion = manifest.dependencies.GetValueOrDefault("fabric-loader", "");
+                string quiltVersion = manifest.dependencies.GetValueOrDefault("quilt-loader", "");
+                string neoforgeVersion = manifest.dependencies.GetValueOrDefault("neoforge", "");
+                string forgeVersion = manifest.dependencies.GetValueOrDefault("forge", "");
 
                 if (string.IsNullOrEmpty(mcVersion))
                 {
@@ -639,17 +642,25 @@ namespace WpfJavaLauncher.ViewModels
                     return;
                 }
 
-                if (string.IsNullOrEmpty(fabricVersion))
+                // 判断加载器类型：Fabric / Quilt / NeoForge / Forge
+                string loaderType;
+                if (!string.IsNullOrEmpty(fabricVersion)) loaderType = "fabric";
+                else if (!string.IsNullOrEmpty(quiltVersion)) loaderType = "quilt";
+                else if (!string.IsNullOrEmpty(neoforgeVersion)) loaderType = "neoforge";
+                else if (!string.IsNullOrEmpty(forgeVersion)) loaderType = "forge";
+                else
                 {
-                    SetDownloadStatus("目前仅支持 Fabric 整合包（未找到 fabric-loader 依赖）。");
+                    SetDownloadStatus("整合包未指定任何 Mod Loader 依赖（fabric-loader / quilt-loader / neoforge / forge 都没有）。");
                     return;
                 }
+
+                AppendLog($"[整合包] 检测到 MC {mcVersion}，Loader = {loaderType}\r\n");
 
                 string vanillaJsonPath = Path.Combine(minecraftDir, "versions", mcVersion, $"{mcVersion}.json");
                 if (!File.Exists(vanillaJsonPath))
                 {
-                    SetDownloadStatus($"请先在下载页下载原版 {mcVersion}！");
-                    return;
+                    SetDownloadStatus($"本地缺少原版 {mcVersion}，正在自动下载...");
+                    await _ctx.ModLoaderInstaller.EnsureVanillaInstalledAsync(mcVersion);
                 }
 
                 SetDownloadStatus($"检测到 MC {mcVersion} + Fabric {fabricVersion}，正在配置基础环境...");
@@ -748,9 +759,27 @@ namespace WpfJavaLauncher.ViewModels
                     {
                         if (file.downloads == null || file.downloads.Count == 0) return;
 
+                        // env.client 处理：unsupported 跳过，optional 跳过（简化版，不弹窗）
+                        if (file.env != null && !string.IsNullOrEmpty(file.env.client))
+                        {
+                            if (file.env.client == "unsupported") return;
+                            // optional 也跳过——要弹窗问用户的话得在 Parallel 外先筛一遍
+                            if (file.env.client == "optional") return;
+                        }
+
+                        // downloads 列表里可能有多条 URL（主站 + 镜像），全部传给 DownloadFileWithRetryAsync 的候选列表
+                        // 但 DownloadFileWithRetryAsync 只接受单个 url + 内部镜像降级，所以这里取第一条，
+                        // 其余 URL 作为备用——简化版先取第一条，镜像降级靠 DownloadService 内部的 _mirrorRules
                         string originalUrl = file.downloads[0];
                         string fileName = Path.GetFileName(file.path);
-                        string savePath = Path.Combine(targetVersionDir, file.path.Replace("/", "\\"));
+                        string savePath = Path.GetFullPath(Path.Combine(gameDir, file.path.Replace("/", "\\")));
+                        string gameDirFull = Path.GetFullPath(gameDir);
+                        if (!savePath.StartsWith(gameDirFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                            && savePath != gameDirFull)
+                        {
+                            AppendLog($"  [跳过] 文件路径超出游戏目录：{file.path}\r\n");
+                            return;
+                        }
                         Directory.CreateDirectory(Path.GetDirectoryName(savePath)!);
 
                         int current = Interlocked.Increment(ref downloadedMods);
@@ -760,11 +789,10 @@ namespace WpfJavaLauncher.ViewModels
                             SetDownloadStatus($"正在并发下载 Mod {current}/{totalMods}...");
                         }
 
-                        if (File.Exists(savePath)) return;
-
                         try
                         {
-                            await _ctx.DownloadService.DownloadFileWithRetryAsync(originalUrl, savePath);
+                            string? sha1 = file.hashes?.GetValueOrDefault("sha1");
+                            await _ctx.DownloadService.DownloadFileWithRetryAsync(originalUrl, savePath, sha1, file.fileSize);
                         }
                         catch (Exception ex)
                         {
@@ -774,12 +802,14 @@ namespace WpfJavaLauncher.ViewModels
                     });
                 }
 
-                string overridesDir = Path.Combine(tempExtractDir, "overrides");
-                if (Directory.Exists(overridesDir))
+                SetDownloadStatus("正在解压配置文件...");
+                await Task.Run(() =>
                 {
-                    SetDownloadStatus("正在解压配置文件...");
-                    await Task.Run(() =>
+                    foreach (var overrideName in new[] { "overrides", "client-overrides" })
                     {
+                        string overridesDir = Path.Combine(tempExtractDir, overrideName);
+                        if (!Directory.Exists(overridesDir)) continue;
+
                         foreach (var file in Directory.GetFiles(overridesDir, "*.*", SearchOption.AllDirectories))
                         {
                             string relativePath = Path.GetRelativePath(overridesDir, file);
@@ -787,8 +817,8 @@ namespace WpfJavaLauncher.ViewModels
                             Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
                             File.Copy(file, destPath, true);
                         }
-                    });
-                }
+                    }
+                });
 
                 try { Directory.Delete(tempExtractDir, true); } catch { }
 
@@ -804,6 +834,7 @@ namespace WpfJavaLauncher.ViewModels
             }
             finally
             {
+                DownloadButtonText = "下载原版";
                 SetBusy(false);
                 _ctx.HasActiveDownload = false;
                 try { if (Directory.Exists(tempExtractDir)) Directory.Delete(tempExtractDir, true); } catch { }

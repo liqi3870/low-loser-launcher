@@ -150,7 +150,10 @@ namespace WpfJavaLauncher
                 string json = System.Text.Json.JsonSerializer.Serialize(Settings, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
                 System.IO.File.WriteAllText(GetSettingsPath(), json);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LogCallback($"[警告] 保存配置失败：{ex.Message}\r\n");
+            }
         }
 
         /// <summary>统一配置目录：启动器工作目录/setting/</summary>

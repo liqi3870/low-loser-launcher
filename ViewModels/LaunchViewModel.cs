@@ -55,7 +55,6 @@ namespace WpfJavaLauncher.ViewModels
         private readonly LauncherContext _ctx;
         private readonly IDialogService _dialogService;
 
-        private readonly string _settingsPath;
         private readonly string _minecraftDir;
         private Process? _currentGameProcess;
         private bool _isLogCollapsed;
@@ -65,8 +64,6 @@ namespace WpfJavaLauncher.ViewModels
         {
             _ctx = ctx;
             _dialogService = dialogService;
-            _settingsPath = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, "setting", "settings.json");
-            Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
             _minecraftDir = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, ".minecraft");
 
             JavaList = new ObservableCollection<string>();
@@ -96,7 +93,7 @@ namespace WpfJavaLauncher.ViewModels
             RefreshLaunchCombo();
             RefreshLaunchVersionCombo();
 
-            var settings = LoadSettings();
+            var settings = _ctx.Settings;
             if (!string.IsNullOrEmpty(settings.Username)) Username = settings.Username;
             if (!string.IsNullOrEmpty(settings.Memory)) Memory = settings.Memory;
             if (!string.IsNullOrEmpty(settings.CustomJvmArgs)) CustomJvm = settings.CustomJvmArgs; 
@@ -421,7 +418,7 @@ namespace WpfJavaLauncher.ViewModels
             if (string.IsNullOrEmpty(version) || version == "暂无已下载版本") return;
 
             var config = LoadInstanceConfig(version);
-            var globalSettings = LoadSettings();
+            var globalSettings = _ctx.Settings;
 
             // 【核心修改】内存只认全局设置，实例配置里的 MaxMemory 不再覆盖
             if (!string.IsNullOrEmpty(globalSettings.Memory))
@@ -941,19 +938,18 @@ namespace WpfJavaLauncher.ViewModels
         {
             try
             {
-                var settings = preloadedSettings ?? LoadSettings();
-                settings.LastVersion = Version ?? "";
-                settings.LastJava = _ctx.SelectedJava ?? "";
+                // 只改 _ctx.Settings 的内存字段，写盘交给 LauncherContext 统一处理
+                _ctx.Settings.LastVersion = Version ?? "";
+                _ctx.Settings.LastJava = _ctx.SelectedJava ?? "";
 
                 // 玩家名字：留空时写回默认值，保证磁盘上的配置和界面一致
                 string playerName = Username?.Trim() ?? "";
-                settings.Username = string.IsNullOrEmpty(playerName) ? "Player" : playerName;
-                _ctx.Settings.Username = settings.Username;
+                _ctx.Settings.Username = string.IsNullOrEmpty(playerName) ? "Player" : playerName;
 
-                settings.Memory = Memory?.Trim() ?? "4";
-                settings.CustomJvmArgs = CustomJvm?.Trim() ?? ""; // <-- 加上这行
-                string json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(_settingsPath, json);
+                _ctx.Settings.Memory = Memory?.Trim() ?? "4";
+                _ctx.Settings.CustomJvmArgs = CustomJvm?.Trim() ?? "";
+
+                _ctx.SaveSettings();
             }
             catch (Exception ex)
             {
@@ -961,39 +957,7 @@ namespace WpfJavaLauncher.ViewModels
             }
         }
 
-        private AppSettings LoadSettings()
-        {
-            try
-            {
-                if (File.Exists(_settingsPath))
-                {
-                    string json = File.ReadAllText(_settingsPath);
-                    var settings = JsonSerializer.Deserialize<AppSettings>(json);
-                    if (settings == null)
-                    {
-                        AppendLog($"[警告] 配置文件 {_settingsPath} 反序列化为空，使用默认配置。\r\n");
-                        return new AppSettings();
-                    }
-                    return settings;
-                }
-            }
-            catch (Exception ex)
-            {
-                AppendLog($"[警告] 读取配置文件失败：{ex.Message}\r\n");
-                try
-                {
-                    if (File.Exists(_settingsPath))
-                    {
-                        string bakPath = _settingsPath + ".bak";
-                        if (File.Exists(bakPath)) File.Delete(bakPath);
-                        File.Move(_settingsPath, bakPath);
-                        AppendLog($"[提示] 已将损坏的配置备份为 {bakPath}，下次启动将使用默认配置。\r\n");
-                    }
-                }
-                catch { }
-            }
-            return new AppSettings();
-        }
+
 
         // ============ 实例配置 ============
 
